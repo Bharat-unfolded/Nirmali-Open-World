@@ -32,7 +32,13 @@ var npcs: Array = []
 var colliders: Array = []  # AABB list for car/simple blocking
 var hud_label: Label
 var prompt_label: Label
-var money := 200
+var money := 500
+var mission := 1
+var mission_label: Label
+var dialogue_label: Label
+var dialogue_timer := 0.0
+var marker: Node3D
+var marker_pos := Vector3(13, 0, 44)
 var frames := 0
 var screenshot_mode := false
 
@@ -44,6 +50,7 @@ func _ready() -> void:
 	_build_car(Vector3(4.5, 0, 14))
 	_build_npcs()
 	_build_hud()
+	_build_mission_marker()
 	if not screenshot_mode:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -176,6 +183,7 @@ func _build_world() -> void:
 	_box(w, Vector3(0, 0.02, 20), Vector3(120, 0.06, 7), Color(0.18, 0.18, 0.19))
 	for i in range(-8, 9):
 		_box(w, Vector3(0, 0.06, i * 9.0), Vector3(0.35, 0.02, 3.2), Color(0.95, 0.9, 0.6))
+	_build_osm_roads(w)
 	# shops both sides of main road
 	var shop_names := ["चाय दुकान", "किराना स्टोर", "मोबाइल रिपेयर", "होटल निर्मली", "कपड़ा दुकान",
 		"दवाई दुकान", "मिठाई भंडार", "साइकिल दुकान", "बैंक", "ढाबा"]
@@ -244,6 +252,75 @@ func _build_world() -> void:
 	_box(w, Vector3(-6.2, 1.6, 58), Vector3(0.25, 3.2, 0.25), Color(0.4, 0.3, 0.2))
 	_box(w, Vector3(0, 3.6, 58), Vector3(13, 1.7, 0.25), Color(0.12, 0.35, 0.55))
 	_sign(w, Vector3(0, 3.6, 58.2), "निर्मली 847452 · स्वागत है", Color.WHITE, 120)
+
+
+func _build_osm_roads(w: Node) -> void:
+	# Real OpenStreetMap roads of Nirmali (ODbL), centre 26.307N 86.574E, 1 unit = 20 m
+	var path := "res://data/roads.json"
+	if not FileAccess.file_exists(path):
+		return
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	for road in data.get("roads", []):
+		var pts: Array = road["pts"]
+		var width := 2.2
+		if road["type"] == "tertiary":
+			width = 3.4
+		elif road["type"] == "residential":
+			width = 1.7
+		for i in range(pts.size() - 1):
+			var a := Vector2(pts[i][0], pts[i][1])
+			var b := Vector2(pts[i + 1][0], pts[i + 1][1])
+			var seg := _box(w, Vector3((a.x + b.x) * 0.5, 0.045, (a.y + b.y) * 0.5),
+				Vector3(width, 0.05, a.distance_to(b) + width * 0.6), Color(0.23, 0.22, 0.21))
+			seg.rotation.y = atan2(b.x - a.x, b.y - a.y)
+	for line in data.get("railway", []):
+		for i in range(line.size() - 1):
+			var a := Vector2(line[i][0], line[i][1])
+			var b := Vector2(line[i + 1][0], line[i + 1][1])
+			var seg := _box(w, Vector3((a.x + b.x) * 0.5, 0.06, (a.y + b.y) * 0.5),
+				Vector3(1.1, 0.07, a.distance_to(b)), Color(0.35, 0.3, 0.28))
+			seg.rotation.y = atan2(b.x - a.x, b.y - a.y)
+
+func _build_mission_marker() -> void:
+	if marker:
+		marker.queue_free()
+	marker = Node3D.new()
+	marker.position = marker_pos
+	add_child(marker)
+	var beam := _cyl(marker, Vector3(0, 3.0, 0), 0.55, 6.0, Color(1, 0.8, 0.2, 0.55), 20)
+	var m := beam.mesh.material as StandardMaterial3D
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_sign(marker, Vector3(0, 4.6, 0), "किराये का कमरा" if mission == 1 else "चाय दुकान", Color(1, 0.85, 0.3), 110)
+	# landlord / chai wala NPC at marker
+	var parts := _make_humanoid(Color(0.92, 0.8, 0.55) if mission == 1 else Color(0.9, 0.45, 0.2), Color(0.35, 0.3, 0.28))
+	var root: Node3D = parts["root"]
+	root.position = marker_pos + Vector3(-1.6, 0, 0)
+	root.rotation.y = PI * 0.5
+	add_child(root)
+
+func _interact() -> void:
+	if driving or player.global_position.distance_to(marker_pos) > 4.0:
+		return
+	if mission == 1:
+		money -= 200
+		mission = 2
+		marker_pos = Vector3(7.5, 0, -40)
+		_show_dialogue("मकान मालिक: आओ बेटा, कमरा तुम्हारा हुआ। किराया ₹200 मिल गया।\nअब बाज़ार में चाय दुकान वाले से मिलो, काम मिलेगा।")
+		_build_mission_marker()
+	elif mission == 2:
+		money += 100
+		mission = 3
+		if marker:
+			marker.queue_free()
+			marker = null
+		_show_dialogue("चाय वाला: अरे भैया, काम पर लग गए! ये लो ₹100।\nChapter 1 पूरा — अब निर्मली में घूमो, गाड़ी चलाओ।")
+
+func _show_dialogue(text: String) -> void:
+	dialogue_label.text = text
+	dialogue_timer = 7.0
 
 func _build_shop(w: Node, pos: Vector3, side: float, name_text: String, c: Color) -> void:
 	var s := Node3D.new()
@@ -334,10 +411,18 @@ func _make_humanoid(shirt: Color, pants: Color, skin := Color(0.62, 0.42, 0.3)) 
 
 func _animate_humanoid(parts: Dictionary, phase: float, amount: float) -> void:
 	var s := sin(phase) * 0.65 * amount
+	if parts.get("leg_l") == null:
+		return
 	(parts["leg_l"] as Node3D).rotation.x = s
 	(parts["leg_r"] as Node3D).rotation.x = -s
 	(parts["arm_l"] as Node3D).rotation.x = -s * 0.8
 	(parts["arm_r"] as Node3D).rotation.x = s * 0.8
+	if parts.get("shin_l"):
+		(parts["shin_l"] as Node3D).rotation.x = -maxf(0.0, -sin(phase)) * 0.9 * amount
+		(parts["shin_r"] as Node3D).rotation.x = -maxf(0.0, sin(phase)) * 0.9 * amount
+	if parts.get("fore_l"):
+		(parts["fore_l"] as Node3D).rotation.x = -0.25 * amount - maxf(0.0, sin(phase)) * 0.4 * amount
+		(parts["fore_r"] as Node3D).rotation.x = -0.25 * amount - maxf(0.0, -sin(phase)) * 0.4 * amount
 	(parts["root"] as Node3D).position.y = absf(cos(phase)) * 0.05 * amount
 
 func _build_player() -> void:
@@ -350,9 +435,21 @@ func _build_player() -> void:
 	shape.shape = cap
 	shape.position.y = 0.9
 	player.add_child(shape)
-	limbs = _make_humanoid(Color(0.16, 0.38, 0.78), Color(0.16, 0.18, 0.28))
-	player_body = limbs["root"]
-	player.add_child(player_body)
+	if ResourceLoader.exists("res://assets/character.glb"):
+		var scene: PackedScene = load("res://assets/character.glb")
+		player_body = scene.instantiate()
+		player_body.rotation.y = PI  # glTF faces -Z; our walk yaw expects +Z
+		var wrap := Node3D.new()
+		wrap.add_child(player_body)
+		player.add_child(wrap)
+		limbs = {"root": wrap}
+		for part_name in ["leg_l", "leg_r", "arm_l", "arm_r", "shin_l", "shin_r", "fore_l", "fore_r"]:
+			limbs[part_name] = player_body.find_child(part_name, true, false)
+		player_body = wrap
+	else:
+		limbs = _make_humanoid(Color(0.16, 0.38, 0.78), Color(0.16, 0.18, 0.28))
+		player_body = limbs["root"]
+		player.add_child(player_body)
 	add_child(player)
 	cam_rig = Node3D.new()
 	add_child(cam_rig)
@@ -446,6 +543,25 @@ func _build_hud() -> void:
 	if font:
 		prompt_label.add_theme_font_override("font", font)
 	layer.add_child(prompt_label)
+	mission_label = Label.new()
+	mission_label.position = Vector2(18, 118)
+	mission_label.add_theme_font_size_override("font_size", 27)
+	mission_label.add_theme_color_override("font_color", Color(1, 0.88, 0.45))
+	mission_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	if font:
+		mission_label.add_theme_font_override("font", font)
+	layer.add_child(mission_label)
+	dialogue_label = Label.new()
+	dialogue_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	dialogue_label.position = Vector2(-430, -210)
+	dialogue_label.size = Vector2(860, 110)
+	dialogue_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dialogue_label.add_theme_font_size_override("font_size", 27)
+	dialogue_label.add_theme_color_override("font_color", Color.WHITE)
+	dialogue_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	if font:
+		dialogue_label.add_theme_font_override("font", font)
+	layer.add_child(dialogue_label)
 
 func _clock_text() -> String:
 	var mins := int(time_of_day * 24.0 * 60.0)
@@ -461,6 +577,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		if event.keycode == KEY_E:
 			_toggle_car()
+		if event.keycode == KEY_F:
+			_interact()
 		if event.keycode == KEY_T:
 			time_of_day = fmod(time_of_day + 0.125, 1.0)  # skip 3 hours
 
@@ -482,6 +600,12 @@ func _physics_process(delta: float) -> void:
 		_walk(delta)
 	_update_npcs(delta)
 	_update_camera(delta)
+	if dialogue_timer > 0.0:
+		dialogue_timer -= delta
+		if dialogue_timer <= 0.0:
+			dialogue_label.text = ""
+	if marker:
+		marker.rotation.y += delta * 0.8
 	_update_hud()
 
 func _walk(delta: float) -> void:
@@ -585,7 +709,10 @@ func _update_camera(delta: float) -> void:
 func _update_hud() -> void:
 	var mode := "गाड़ी चला रहे हो - %d km/h" % int(absf(car_speed) * 3.6) if driving else "पैदल"
 	hud_label.text = "निर्मली - From Zero to Empire\n₹%d   समय %s   %s\nWASD चलो - Shift दौड़ो - Space कूदो - E गाड़ी - T समय बदलो" % [money, _clock_text(), mode]
-	if driving:
+	mission_label.text = "Mission: किराये का कमरा ढूँढो (पीला निशान)" if mission == 1 else ("Mission: चाय दुकान वाले से मिलो" if mission == 2 else "Chapter 1 पूरा! निर्मली घूमो")
+	if not driving and mission < 3 and player.global_position.distance_to(marker_pos) < 4.0:
+		prompt_label.text = "F दबाओ — बात करो"
+	elif driving:
 		prompt_label.text = "E दबाओ — गाड़ी से उतरो"
 	elif player.global_position.distance_to(car.global_position) < 3.6:
 		prompt_label.text = "E दबाओ - गाड़ी में बैठो"
@@ -597,9 +724,9 @@ func _process(_delta: float) -> void:
 	if screenshot_mode and frames == 90:
 		# pose for proof shot: player near car on bazaar street, morning light
 		time_of_day = 0.36
-		player.global_position = Vector3(1.6, 0.2, 20.0)
-		player_body.rotation.y = PI
-		cam_yaw = 0.35
+		player.global_position = Vector3(8.0, 0.2, 38.0)
+		player_body.rotation.y = 2.5
+		cam_yaw = -2.5
 		cam_pitch = -0.24
 	if screenshot_mode and frames == 110:
 		var img := get_viewport().get_texture().get_image()

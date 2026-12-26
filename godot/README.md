@@ -28,3 +28,9 @@ not a finished GTA-level game.
 - No interiors, missions, traffic AI, voice, or save system yet
 - Windows .exe export needs Godot export templates (~1 GB download),
   not downloaded yet
+
+## Update 2026-12-26 (v2)
+- Blender character model `assets/character.glb` (+ `character.blend` source): face, hair, shirt with collar/buttons/pocket, jeans, belt, shoes with laces, watch, fingers. Knee/elbow pivots for walk/run animation.
+- Real OpenStreetMap roads of Nirmali in `data/roads.json` (ODbL, centre 26.307N 86.574E, 1 unit = 20 m) drawn in game + railway line.
+- Chapter 1 missions: 1) किराये का कमरा ढूँढो — yellow marker, F to talk, rent ₹200. 2) चाय दुकान वाले से मिलो — earn ₹100. Hindi HUD + dialogue.
+- Controls add: F = बात करो.
