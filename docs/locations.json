@@ -1,0 +1,506 @@
+{
+ "center": {
+  "name": "Nirmali",
+  "pin": "847452",
+  "lat": 26.3070921,
+  "lon": 86.5738696
+ },
+ "osm_check_2026_12_26": {
+  "roads_within_4km": 85,
+  "buildings_within_4km": 2,
+  "named_places_within_20km": 7,
+  "note": "OSM data for Nirmali area is sparse: main roads exist, building footprints almost none, most village nodes missing. Map must combine OSM roads + procedural village generation + user local knowledge. Never label approximate as exact."
+ },
+ "locations": [
+  {
+   "name": "Sakhua",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Bainia",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Bairo",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Bakaur",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Balha",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Balias",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Balwa",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Barail",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Barail Milik",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Baruari",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Baspiti",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Bela",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Bela Parsani",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Bijalpur",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Bina",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Chain Singh Patti",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Chandail",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Chhapkahi",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Dabhari",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Dhor Raghopur",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Dhudhaura Malikana",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Dudha",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Dumaria",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Ekma",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Fakirana",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Ghiwak",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Ghuran",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Gopalpur Khurd",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Gopalpur Siri",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Goth Baruari",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Hardi",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Itahari",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Jhahura",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Kalapatti",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Kanpatti",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Karanpur",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Kariho",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Kataia",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Katbansi",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Keotna",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Kharail",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Lalchandpur",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Laukaha",
+   "lat": 26.4763353,
+   "lon": 86.559627,
+   "source": "OpenStreetMap verified",
+   "status": "verified"
+  },
+  {
+   "name": "Laurah",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Magurar",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Maheshpur",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Mahuwa",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Malhad",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Malhani",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Maricha",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Nanupatti Dhor",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Narahia",
+   "lat": 26.374541,
+   "lon": 86.5331071,
+   "source": "OpenStreetMap verified",
+   "status": "verified"
+  },
+  {
+   "name": "Nemua",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Nirmali",
+   "lat": 26.3070921,
+   "lon": 86.5738696,
+   "source": "OpenStreetMap verified",
+   "status": "verified"
+  },
+  {
+   "name": "Parsa",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Parsaramaparsauni",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Parsauni",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Pipra Khurd",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Piprahi",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Purain",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Ramdat Patti",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Rampur",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Sihe",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Simra",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Solhani",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Sorhi Malikan",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Sukaila",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Sukhpur Solhani",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Surti Patti",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  },
+  {
+   "name": "Telwa",
+   "lat": null,
+   "lon": null,
+   "source": "user list (Census Supaul)",
+   "status": "approximate - coords pending GIS verification"
+  }
+ ]
+}

@@ -21,6 +21,10 @@
   .btn{position:fixed;z-index:20;width:58px;height:58px;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(0,0,0,.32);color:#fff;font-size:13px;font-weight:700}
   #jump{right:148px;bottom:30px}
   #run{right:148px;bottom:100px}
+  #talk{bottom:170px;left:50%;transform:translateX(-50%);font-size:16px;font-weight:700;background:rgba(255,255,255,.94);color:#222;text-shadow:none;padding:8px 16px;border-radius:18px;display:none;max-width:88vw;text-align:center}
+  #prompt{bottom:150px;left:50%;transform:translateX(-50%);font-size:15px;font-weight:800;background:rgba(0,0,0,.55);padding:7px 16px;border-radius:20px;display:none;white-space:nowrap}
+  #drive{right:24px;bottom:150px;width:74px;height:74px;font-size:15px;background:rgba(180,83,9,.75)}
+  @media(min-width:800px){#drive{display:none}}
   #help{bottom:12px;left:50%;transform:translateX(-50%);font-size:12px;white-space:nowrap}
   @media(min-width:800px){#joy,.btn{display:none}#place{bottom:44px}}
   #load{position:fixed;inset:0;z-index:50;background:linear-gradient(#1a3a5c,#e8873a);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:20px}
@@ -38,13 +42,16 @@
 </div>
 <div class="hud" id="title"><h1>NIRMALI</h1><p>निर्मली • 847452 • सुपौल</p></div>
 <div class="hud" id="stats"><div id="clock">☀️ 08:00</div><div id="money">💰 ₹0</div></div>
-<div class="hud" id="mission">🎯 मिशन: गाँव में घूमो, सोने के सिक्के इकट्ठा करो!</div>
+<div class="hud" id="mission">🎯 मिशन 1: बाज़ार जाओ और चाय दुकान वाले से बात करो (पास जाओ)</div>
 <div class="hud" id="place">निर्मली बाज़ार</div>
-<div class="hud" id="help">WASD चलो • Shift दौड़ो • Space कूदो • Mouse drag = camera</div>
+<div class="hud" id="help">WASD चलो • Shift दौड़ो • Space कूदो • E = गाड़ी में बैठो/उतरो • Mouse drag = camera</div>
 <canvas id="map" width="236" height="236"></canvas>
 <div id="joy"><div id="stick"></div></div>
 <button class="btn" id="jump">कूदो</button>
 <button class="btn" id="run">दौड़ो</button>
+<button class="btn" id="drive">🚗 बैठो</button>
+<div class="hud" id="talk"></div>
+<div class="hud" id="prompt"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -58,7 +65,8 @@ const VILLAGES=[
 const WORLD=300;
 let scene,camera,renderer,sun,hemi,moonLight,stars,player,clockT=8.0,started=false;
 let yaw=0,pitch=.32,keys={},joyVec={x:0,y:0},runHeld=false,velY=0,onGround=true;
-let npcs=[],vehicles=[],coins=[],colliders=[],lamps=[],money=0,train,birds=[];
+let npcs=[],vehicles=[],coins=[],colliders=[],lamps=[],money=0,train,birds=[],parked=[],driving=null,missionStage=0,talkTimer=0,nearVehicle=null;
+const DIALOGUES=['अरे भैया, कहाँ जा रहे हो?','की हाल छै? एतेक दिन बाद देखलहुँ!','चाय पियोगे? आज मौसम बड़ा बढ़िया है।','इतना महँगा? थोड़ा कम करो ना!','अरे, आज फिर दुकान देर से खोली क्या?','भैया, पहले अपना उधार चुका दीजिए!','निर्मली बाज़ार में सब मिलता है!','खेत में धान अच्छा हुआ इस साल।','ट्रेन आने वाली है, स्टेशन चलो!','छठ घाट पर शाम को आना जरूर।'];
 const rand=(a,b)=>a+Math.random()*(b-a);
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 
@@ -74,7 +82,7 @@ function signTexture(text,bg,fg){
 }
 function box(w,h,d,color,x,y,z,parent){
   const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),
-    new THREE.MeshLambertMaterial({color:color}));
+    new THREE.MeshPhongMaterial({color:color,shininess:18}));
   m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;
   (parent||scene).add(m);return m;
 }
@@ -318,7 +326,7 @@ function buildWorld(){
     const p=person(pick(shirts),pick([0x2c3e50,0x5a4632,0x37474f,0x6d4c41]));
     const v=pick(VILLAGES);
     p.position.set(v[1]+rand(-45,45),0,v[2]+rand(-45,45));
-    p.userData.home={x:p.position.x,z:p.position.z};
+    p.userData.home={x:p.position.x,z:p.position.z};p.userData.line=pick(DIALOGUES);p.userData.talked=0;
     p.userData.target=null;p.userData.phase=rand(0,9);p.userData.speed=rand(1.1,2.1);
     scene.add(p);npcs.push(p);
   }
@@ -332,8 +340,9 @@ function buildWorld(){
     scene.add(v);vehicles.push(v);
   });
   // parked vehicles near bazaar
-  [[16,18,'bike'],[17,23,'bike'],[-16,14,'car'],[16,-52,'auto'],[-17,-58,'tractor']]
-    .forEach(p=>{const v=vehicle(p[2],0x2a7ab0);v.position.set(p[0],0,p[1]);v.rotation.y=rand(0,3);});
+  [[16,18,'bike',0xd94f30],[17,23,'bike',0x222222],[-16,14,'car',0xc0c6cc],[16,-52,'auto',0x2e9e5b],[-17,-58,'tractor',0xc22e2e],[15,60,'car',0x2a7ab0],[-15,-20,'car',0xf2f2f2],[18,110,'bike',0x2e9e5b]]
+    .forEach(p=>{const v=vehicle(p[2],p[3]);v.position.set(p[0],0,p[1]);v.rotation.y=rand(0,3);
+      v.userData.drive={kind:p[2],speed:0,steer:0};parked.push(v);});
   // coins
   const coinG=new THREE.CylinderGeometry(.65,.65,.16,16);
   const coinM=new THREE.MeshPhongMaterial({color:0xffc400,shininess:90,emissive:0x664d00});
@@ -444,7 +453,7 @@ function loop(now){
   if(keys['KeyS']||keys['ArrowDown'])iz+=1;
   if(keys['KeyA']||keys['ArrowLeft'])ix-=1;
   if(keys['KeyD']||keys['ArrowRight'])ix+=1;
-  const mag=Math.hypot(ix,iz);
+  const mag=driving?0:Math.hypot(ix,iz);
   const running=keys['ShiftLeft']||keys['ShiftRight']||runHeld;
   const speed=running?13.5:6.2;
   if(mag>.12){
@@ -461,7 +470,7 @@ function loop(now){
     animatePerson(player,walkT,running?1.25:.8);
   }else animatePerson(player,walkT,0);
   // jump / gravity
-  if(!onGround||player.position.y>0){
+  if(!driving&&(!onGround||player.position.y>0)){
     velY-=26*dt;player.position.y+=velY*dt;
     if(player.position.y<=0){player.position.y=0;velY=0;onGround=true;}
   }
@@ -475,11 +484,64 @@ function loop(now){
       player.position.x=c.x+dx/d*c.r;player.position.z=c.z+dz/d*c.r;
     }
   });
+  // --- vehicle enter/exit proximity ---
+  nearVehicle=null;let nd=6;
+  parked.forEach(v=>{const d=Math.hypot(v.position.x-player.position.x,v.position.z-player.position.z);
+    if(d<nd){nd=d;nearVehicle=v;}});
+  const promptEl=document.getElementById('prompt');
+  if(driving){promptEl.style.display='block';promptEl.textContent='🚗 '+Math.abs(Math.round(driving.userData.drive.speed*3.6))+' km/h • E = उतरो';}
+  else if(nearVehicle){promptEl.style.display='block';
+    promptEl.textContent='E दबाओ / 🚗 बटन — '+({car:'कार',bike:'बाइक',auto:'ऑटो',tractor:'ट्रैक्टर'}[nearVehicle.userData.drive.kind])+' में बैठो';}
+  else promptEl.style.display='none';
+  if(driving){
+    const dv=driving.userData.drive;
+    const maxF=dv.kind==='car'?26:dv.kind==='bike'?22:14;
+    if(keys['KeyW']||keys['ArrowUp']||joyVec.y<-.3)dv.speed+=16*dt;
+    else if(keys['KeyS']||keys['ArrowDown']||joyVec.y>.3)dv.speed-= (dv.speed>0?26:10)*dt;
+    else dv.speed-=dv.speed*1.1*dt;
+    dv.speed=Math.max(-8,Math.min(maxF,dv.speed));
+    let steerIn=0;
+    if(keys['KeyA']||keys['ArrowLeft'])steerIn+=1;
+    if(keys['KeyD']||keys['ArrowRight'])steerIn-=1;
+    if(Math.abs(joyVec.x)>.25)steerIn-=joyVec.x;
+    if(Math.abs(dv.speed)>.4)driving.rotation.y+=steerIn*dt*1.5*Math.min(1,Math.abs(dv.speed)/8)*(dv.speed<0?-1:1);
+    driving.position.x+=Math.sin(driving.rotation.y)*dv.speed*dt;
+    driving.position.z+=Math.cos(driving.rotation.y)*dv.speed*dt;
+    driving.position.x=Math.max(-WORLD,Math.min(WORLD,driving.position.x));
+    driving.position.z=Math.max(-WORLD,Math.min(WORLD,driving.position.z));
+    colliders.forEach(c=>{const dx=driving.position.x-c.x,dz=driving.position.z-c.z;
+      const d2=dx*dx+dz*dz,rr=c.r+1.6;
+      if(d2<rr*rr&&d2>.01){const d=Math.sqrt(d2);
+        driving.position.x=c.x+dx/d*rr;driving.position.z=c.z+dz/d*rr;dv.speed*=.35;}});
+    player.position.set(driving.position.x,1.05,driving.position.z);
+    player.rotation.y=driving.rotation.y;
+    animatePerson(player,walkT,0);
+  }
+  // --- NPC dialogue + missions ---
+  talkTimer-=dt;
+  const talkEl=document.getElementById('talk');
+  let talker=null,td=5;
+  npcs.forEach(p=>{const d=Math.hypot(p.position.x-player.position.x,p.position.z-player.position.z);
+    if(d<td){td=d;talker=p;}});
+  if(talker&&talkTimer<=0){
+    talkEl.style.display='block';talkEl.textContent='💬 '+talker.userData.line;
+    talkTimer=3.2;talker.userData.talked++;
+    if(missionStage===0&&Math.hypot(player.position.x-13.5,player.position.z+34)<26){
+      missionStage=1;money+=200;
+      document.getElementById('money').textContent='💰 ₹'+money;
+      document.getElementById('mission').textContent='🎯 मिशन 2: चाय बेचकर ₹200 मिले! अब कोई गाड़ी चलाकर तालाब (छठ घाट) जाओ।';
+    }
+  } else if(talkTimer<=0)talkEl.style.display='none';
+  if(missionStage===1&&driving&&Math.hypot(player.position.x+58,player.position.z-72)<42){
+    missionStage=2;money+=500;
+    document.getElementById('money').textContent='💰 ₹'+money;
+    document.getElementById('mission').textContent='🎉 मिशन पूरा! ₹'+money+' — अब गाँव घूमो, सिक्के इकट्ठा करो, अपनी दुकान का सपना पूरा करो!';
+  }
   // camera third person
-  const camDist=15,camH=6.5+pitch*10;
+  const camDist=driving?21:15,camH=(driving?8.5:6.5)+pitch*10;
   const cx=player.position.x-Math.sin(yaw)*camDist*Math.cos(pitch);
   const cz=player.position.z-Math.cos(yaw)*camDist*Math.cos(pitch);
-  camera.position.lerp(new THREE.Vector3(cx,player.position.y+camH,cz),Math.min(1,dt*7));
+  camera.position.x+=(cx-camera.position.x)*Math.min(1,dt*7);camera.position.y+=((player.position.y+camH)-camera.position.y)*Math.min(1,dt*7);camera.position.z+=(cz-camera.position.z)*Math.min(1,dt*7);
   camera.lookAt(player.position.x,player.position.y+2.4,player.position.z);
   // NPCs
   const t=now/1000;
@@ -559,7 +621,21 @@ function drawMap(){
 addEventListener('keydown',e=>{
   keys[e.code]=true;
   if(e.code==='Space'){e.preventDefault();jump();}
+  if(e.code==='KeyE')toggleDrive();
 });
+function toggleDrive(){
+  if(!started)return;
+  if(driving){
+    const v=driving;driving=null;v.userData.drive.speed=0;
+    player.position.set(v.position.x+Math.cos(v.rotation.y)*2.4,0,v.position.z-Math.sin(v.rotation.y)*2.4);
+    player.visible=true;
+  }else if(nearVehicle){
+    driving=nearVehicle;driving.userData.drive.speed=0;
+    yaw=driving.rotation.y;
+  }
+}
+document.getElementById('drive').addEventListener('touchstart',e=>{e.preventDefault();toggleDrive();},{passive:false});
+document.getElementById('drive').addEventListener('click',toggleDrive);
 addEventListener('keyup',e=>keys[e.code]=false);
 function jump(){if(onGround&&started){velY=10.5;onGround=false;}}
 document.getElementById('jump').addEventListener('touchstart',e=>{e.preventDefault();jump();},{passive:false});
