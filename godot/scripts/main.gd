@@ -47,7 +47,7 @@ func _ready() -> void:
 	_build_environment()
 	_build_world()
 	_build_player()
-	_build_car(Vector3(4.5, 0, 14))
+	_build_car(Vector3(3.1, 0, 13))
 	_build_npcs()
 	_build_hud()
 	_build_mission_marker()
@@ -61,6 +61,54 @@ func _mat(c: Color, rough := 0.85, metal := 0.0) -> StandardMaterial3D:
 	m.roughness = rough
 	m.metallic = metal
 	return m
+
+var _tex_cache := {}
+var _model_cache := {}
+func _mat_tex(tex_name: String, tint := Color.WHITE, scale_uv := 0.22, rough := 0.92) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	var path := "res://assets/textures/" + tex_name + ".png"
+	if not _tex_cache.has(path):
+		var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+		_tex_cache[path] = ImageTexture.create_from_image(img) if img else null
+	if _tex_cache[path]:
+		m.albedo_texture = _tex_cache[path]
+	m.albedo_color = tint
+	m.roughness = rough
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(scale_uv, scale_uv, scale_uv)
+	return m
+
+func _box_tex(parent: Node, pos: Vector3, size: Vector3, tex_name: String, tint := Color.WHITE, collide := false, scale_uv := 0.22) -> MeshInstance3D:
+	var mi := _box(parent, pos, size, tint, collide)
+	(mi.mesh as BoxMesh).material = _mat_tex(tex_name, tint, scale_uv)
+	return mi
+
+## Free CC0 model from Mint.gg (see assets/LICENSES.md). Models are normalised
+## to 1.9 m longest axis, centred origin; scale/offset to real size here.
+func _load_model(parent: Node, model_name: String, pos: Vector3, target_height: float, rot_y := 0.0) -> Node3D:
+	var path := "res://assets/models/" + model_name + ".glb"
+	var inst: Node3D
+	if _model_cache.has(model_name):
+		inst = (_model_cache[model_name] as Node3D).duplicate()
+	else:
+		var bytes := FileAccess.get_file_as_bytes(path)
+		if bytes.is_empty():
+			return null
+		var doc := GLTFDocument.new()
+		var state := GLTFState.new()
+		if doc.append_from_buffer(bytes, "", state) != OK:
+			return null
+		inst = doc.generate_scene(state)
+		_model_cache[model_name] = inst.duplicate()
+	var wrap := Node3D.new()
+	wrap.position = pos
+	wrap.rotation.y = rot_y
+	var k := target_height / 1.9
+	inst.scale = Vector3.ONE * k
+	inst.position.y = target_height * 0.5
+	wrap.add_child(inst)
+	parent.add_child(wrap)
+	return wrap
 
 func _box(parent: Node, pos: Vector3, size: Vector3, c: Color, collide := false, rough := 0.85, metal := 0.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -143,15 +191,36 @@ func _sign(parent: Node, pos: Vector3, text: String, c := Color(1, 0.9, 0.4), si
 func _build_environment() -> void:
 	var we := WorldEnvironment.new()
 	env = Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.45, 0.68, 0.92)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.65, 0.72, 0.85)
-	env.ambient_light_energy = 0.7
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.16, 0.38, 0.78)
+	sky_mat.sky_horizon_color = Color(0.74, 0.84, 0.94)
+	sky_mat.ground_bottom_color = Color(0.24, 0.3, 0.2)
+	sky_mat.ground_horizon_color = Color(0.74, 0.82, 0.9)
+	sky_mat.sun_angle_max = 18.0
+	sky_mat.sun_curve = 0.06
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env.sky = sky
+	env.background_mode = Environment.BG_SKY
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.85
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.75, 0.82, 0.92)
-	env.fog_density = 0.004
+	env.fog_density = 0.0035
+	env.fog_sky_affect = 0.35
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.96
+	env.tonemap_white = 1.05
+	env.glow_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_strength = 0.9
+	env.ssao_enabled = true
+	env.ssao_radius = 1.6
+	env.ssao_intensity = 1.1
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.14
+	env.adjustment_contrast = 1.05
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()
@@ -166,27 +235,34 @@ func _update_sun(delta: float) -> void:
 	var elev := sin(ang)
 	sun.rotation_degrees = Vector3(-maxf(rad_to_deg(ang), -80.0) if elev > -0.2 else 80.0, -35.0, 0)
 	var day := clampf(elev * 1.6 + 0.25, 0.0, 1.0)
-	sun.light_energy = lerpf(0.06, 1.25, day)
+	sun.light_energy = lerpf(0.05, 1.45, day)
 	sun.light_color = Color(1, 0.62, 0.38).lerp(Color(1, 0.96, 0.9), clampf(elev * 2.2, 0.0, 1.0))
-	env.background_color = Color(0.03, 0.05, 0.12).lerp(Color(0.45, 0.68, 0.92), day)
-	env.ambient_light_energy = lerpf(0.18, 0.7, day)
-	env.fog_light_color = env.background_color.lerp(Color.WHITE, 0.25)
+	env.background_energy_multiplier = lerpf(0.06, 1.0, day)
+	env.ambient_light_energy = lerpf(0.22, 0.85, day)
+	env.fog_light_color = Color(0.05, 0.07, 0.14).lerp(Color(0.78, 0.85, 0.94), day)
 
 # ---------- world: Nirmali bazaar slice ----------
 func _build_world() -> void:
 	var w := Node3D.new()
 	w.name = "World"
 	add_child(w)
-	# ground (fields/earth) + main road through bazaar
-	_box(w, Vector3(0, -0.25, 0), Vector3(260, 0.5, 260), Color(0.42, 0.55, 0.28), true)
-	_box(w, Vector3(0, 0.02, 0), Vector3(9, 0.06, 170), Color(0.16, 0.16, 0.17))
-	_box(w, Vector3(0, 0.02, 20), Vector3(120, 0.06, 7), Color(0.18, 0.18, 0.19))
+	# ground (fields/earth) textured
+	_box_tex(w, Vector3(0, -0.25, 0), Vector3(280, 0.5, 280), "ground", Color(1.05, 1.05, 0.95), true, 0.045)
+	# Madhepur-Majari Road: paschim mein uttar-dakshin (asal layout, Vikash ke map se)
+	_box_tex(w, Vector3(-52, 0.02, -18), Vector3(8, 0.06, 150), "asphalt", Color.WHITE, false, 0.42)
+	# bazaar main street (Kewat Tola purab taraf)
+	_box_tex(w, Vector3(0, 0.02, 0), Vector3(9, 0.06, 170), "asphalt", Color.WHITE, false, 0.42)
+	_box_tex(w, Vector3(-6, 0.015, 20), Vector3(104, 0.05, 7), "asphalt", Color(0.96, 0.96, 0.96), false, 0.42)
+	# footpath dono taraf
+	_box_tex(w, Vector3(-5.6, 0.05, 0), Vector3(1.8, 0.1, 170), "concrete", Color.WHITE, false, 0.3)
+	_box_tex(w, Vector3(5.6, 0.05, 0), Vector3(1.8, 0.1, 170), "concrete", Color.WHITE, false, 0.3)
 	for i in range(-8, 9):
 		_box(w, Vector3(0, 0.06, i * 9.0), Vector3(0.35, 0.02, 3.2), Color(0.95, 0.9, 0.6))
+	_build_real_layout(w)
 	_build_osm_roads(w)
 	# shops both sides of main road
-	var shop_names := ["चाय दुकान", "किराना स्टोर", "मोबाइल रिपेयर", "होटल निर्मली", "कपड़ा दुकान",
-		"दवाई दुकान", "मिठाई भंडार", "साइकिल दुकान", "बैंक", "ढाबा"]
+	var shop_names := ["चाय दुकान", "भाग्य लक्ष्मी ट्रेडर्स", "नाहर ट्रेडर्स", "श्री राम होटल", "गुड लक स्टोर",
+		"सीएनजी स्टोर", "माँ सोनिया टेलीकॉम", "चंद इलेक्ट्रॉनिक", "ज़किया मनिहारा स्टोर", "वंश फैमिली रेस्टोरेंट"]
 	var shop_cols := [Color(0.92, 0.55, 0.25), Color(0.25, 0.55, 0.85), Color(0.35, 0.75, 0.45),
 		Color(0.9, 0.8, 0.45), Color(0.85, 0.4, 0.6), Color(0.9, 0.92, 0.95), Color(0.95, 0.65, 0.2),
 		Color(0.5, 0.5, 0.55), Color(0.2, 0.35, 0.7), Color(0.75, 0.35, 0.25)]
@@ -217,19 +293,19 @@ func _build_world() -> void:
 	_sign(t, Vector3(0, 4.7, 4.2), "शिव मंदिर", Color(1, 0.75, 0.3), 110)
 	colliders.append(AABB(Vector3(-21, 0, -56), Vector3(8, 6, 8)))
 	# school, hospital, police thana (bigger blocks, cross road)
-	_build_public(w, Vector3(26, 0, 32), "सरकारी स्कूल", Color(0.95, 0.82, 0.5))
+	_build_public(w, Vector3(-34, 0, -34), "हरारी हाई स्कूल", Color(0.95, 0.82, 0.5))
 	_build_public(w, Vector3(-28, 0, 33), "अस्पताल", Color(0.94, 0.96, 0.97))
 	_build_public(w, Vector3(27, 0, 8), "पुलिस थाना", Color(0.55, 0.62, 0.78))
 	# pond / Chhath ghat
-	_cyl(w, Vector3(-38, 0.08, -18), 13.0, 0.16, Color(0.15, 0.42, 0.62), 36)
+	_cyl(w, Vector3(-38, 0.08, -18), 13.0, 0.16, Color(0.12, 0.4, 0.62), 36)
 	_cyl(w, Vector3(-38, 0.02, -18), 14.2, 0.08, Color(0.76, 0.68, 0.5), 36)
 	_sign(w, Vector3(-38, 3.2, -4.5), "तालाब · छठ घाट", Color(0.7, 0.9, 1), 100)
 	# fields
 	for i in 6:
 		var fx := 52.0 + float(i % 3) * 22.0
 		var fz := -60.0 + float(i / 3) * 42.0
-		_box(w, Vector3(fx, 0.05, fz), Vector3(19, 0.1, 34),
-			Color(0.55, 0.72, 0.3) if i % 2 == 0 else Color(0.85, 0.72, 0.28))
+		_box_tex(w, Vector3(fx, 0.05, fz), Vector3(19, 0.1, 34), "field",
+			Color.WHITE if i % 2 == 0 else Color(1.25, 1.05, 0.55), false, 0.09)
 	# trees + street lights
 	for i in 70:
 		var x := rng.randf_range(-85.0, 85.0)
@@ -252,6 +328,93 @@ func _build_world() -> void:
 	_box(w, Vector3(-6.2, 1.6, 58), Vector3(0.25, 3.2, 0.25), Color(0.4, 0.3, 0.2))
 	_box(w, Vector3(0, 3.6, 58), Vector3(13, 1.7, 0.25), Color(0.12, 0.35, 0.55))
 	_sign(w, Vector3(0, 3.6, 58.2), "निर्मली 847452 · स्वागत है", Color.WHITE, 120)
+
+
+# ---------- asal Nirmali layout (Vikash ke map screenshot + OSM reference) ----------
+# Paschim: Madhepur-Majari Road | Uttar-purab diagonal: Nirmali-Mahua Road
+# Beech-purab: Kewat Tola | Dakshin: railway station + line | Purab: nadi
+func _road_seg(w: Node, a: Vector2, b: Vector2, width: float, tex := "asphalt") -> void:
+	var seg := _box_tex(w, Vector3((a.x + b.x) * 0.5, 0.03, (a.y + b.y) * 0.5),
+		Vector3(width, 0.06, a.distance_to(b) + width * 0.5), tex, Color.WHITE, false, 0.42)
+	seg.rotation.y = atan2(b.x - a.x, b.y - a.y)
+
+func _build_real_layout(w: Node) -> void:
+	# Nirmali-Mahua Road diagonal (uttar-paschim se dakshin-purab, bazaar se judti hai)
+	_road_seg(w, Vector2(-46, -96), Vector2(38, -34), 7.5)
+	_road_seg(w, Vector2(38, -34), Vector2(46, 6), 7.0)
+	# dakshin wali sadak (station ke neeche, Madhepur-Majari se judti hai)
+	_road_seg(w, Vector2(-52, 44), Vector2(-30, 68), 7.0)
+	_road_seg(w, Vector2(-30, 68), Vector2(44, 74), 7.0)
+	_road_seg(w, Vector2(44, 74), Vector2(46, 96), 7.0)
+	# Kewat Tola ki galiyan (beech-purab)
+	for gx in [14.0, 26.0, 38.0]:
+		_road_seg(w, Vector2(gx, -30), Vector2(gx, 34), 3.6)
+	for gz in [-22.0, -6.0, 10.0, 26.0]:
+		_road_seg(w, Vector2(6, gz), Vector2(44, gz), 3.6)
+	_sign(w, Vector3(26, 5.4, 2), "केवट टोला", Color(1, 0.9, 0.55), 150)
+	_sign(w, Vector3(-47.5, 4.6, -60), "मधेपुर-मझारी रोड", Color.WHITE, 105).rotation_degrees.y = 90.0
+	var mahua_sign := _sign(w, Vector3(2, 4.6, -66), "निर्मली-महुआ रोड", Color.WHITE, 105)
+	mahua_sign.rotation_degrees.y = 53.0
+	# railway line purab-paschim (dakshin) + station
+	_box_tex(w, Vector3(0, 0.07, 52), Vector3(230, 0.14, 4.6), "concrete", Color(0.82, 0.8, 0.76), false, 0.2)
+	for rz in [50.9, 53.1]:
+		_box(w, Vector3(0, 0.22, rz), Vector3(230, 0.14, 0.16), Color(0.62, 0.64, 0.68), false, 0.3, 0.85)
+	for i in range(-28, 29):
+		_box(w, Vector3(i * 4.0, 0.16, 52), Vector3(0.5, 0.08, 3.4), Color(0.36, 0.28, 0.2))
+	# platform + station building
+	_box_tex(w, Vector3(-2, 0.45, 47.2), Vector3(46, 0.9, 4.4), "concrete", Color.WHITE, true, 0.3)
+	var st := Node3D.new()
+	st.position = Vector3(-2, 0, 41.5)
+	w.add_child(st)
+	_box_tex(st, Vector3(0, 2.4, 0), Vector3(20, 4.8, 7), "plaster", Color(0.96, 0.9, 0.78), true, 0.22)
+	_box_tex(st, Vector3(0, 5.15, 0), Vector3(22, 0.55, 9.5), "tin", Color(0.62, 0.5, 0.46), false, 0.3)
+	for i in range(-3, 4):
+		_box(st, Vector3(i * 2.7, 1.5, 3.56), Vector3(1.7, 3.0, 0.14), Color(0.24, 0.18, 0.14))
+	_sign(st, Vector3(0, 4.1, 3.75), "निर्मली रेलवे स्टेशन", Color(0.16, 0.3, 0.72), 128)
+	colliders.append(AABB(Vector3(-12, 0, 38), Vector3(20, 5, 7)))
+	# khadi train (2 dabbe)
+	for ci in 2:
+		var cx := -16.0 + ci * 21.0
+		_box(w, Vector3(cx, 2.15, 52), Vector3(19, 3.1, 3.1), Color(0.16, 0.34, 0.66), true, 0.4, 0.35)
+		_box(w, Vector3(cx, 1.05, 52), Vector3(19, 0.9, 3.15), Color(0.78, 0.22, 0.18), false, 0.45, 0.3)
+		_box(w, Vector3(cx, 3.95, 52), Vector3(19.2, 0.5, 3.3), Color(0.55, 0.57, 0.6), false, 0.5, 0.4)
+		for wi in range(-4, 5):
+			_box(w, Vector3(cx + wi * 2.0, 2.75, 53.6), Vector3(1.25, 1.05, 0.08), Color(0.62, 0.8, 0.94), false, 0.18, 0.55)
+	# Hanuman Temple (station ke purab, line ke dakshin)
+	var ht := Node3D.new()
+	ht.position = Vector3(24, 0, 62)
+	w.add_child(ht)
+	_box_tex(ht, Vector3(0, 2.0, 0), Vector3(8, 4, 8), "plaster", Color(0.98, 0.9, 0.76), true, 0.24)
+	_cone(ht, Vector3(0, 7.4, 0), 3.5, 6.8, Color(0.94, 0.5, 0.16))
+	_cone(ht, Vector3(0, 11.6, 0), 0.5, 2.0, Color(1, 0.8, 0.2))
+	_box(ht, Vector3(0, 1.4, -4.05), Vector3(1.9, 2.8, 0.15), Color(0.32, 0.17, 0.09))
+	_sign(ht, Vector3(0, 4.7, -4.25), "हनुमान मंदिर", Color(1, 0.72, 0.28), 118).rotation_degrees.y = 180.0
+	colliders.append(AABB(Vector3(20, 0, 58), Vector3(8, 6, 8)))
+	# Chemistry Adda (talab ke paas, beech-paschim)
+	_build_public(w, Vector3(-24, 0, -8), "केमिस्ट्री अड्डा", Color(0.9, 0.86, 0.96))
+	# Indian Oil petrol pump (dakshin-purab)
+	var pp := Node3D.new()
+	pp.position = Vector3(52, 0, 82)
+	w.add_child(pp)
+	_box_tex(pp, Vector3(0, 0.06, 0), Vector3(18, 0.12, 14), "concrete", Color.WHITE, false, 0.28)
+	for px in [-6.0, 6.0]:
+		_cyl(pp, Vector3(px, 2.6, 0), 0.28, 5.2, Color(0.85, 0.86, 0.88), 10)
+	_box(pp, Vector3(0, 5.5, 0), Vector3(16, 0.7, 11), Color(0.92, 0.94, 0.96), false, 0.4, 0.3)
+	_box(pp, Vector3(0, 5.95, 0), Vector3(16.2, 0.35, 11.2), Color(0.9, 0.42, 0.1))
+	for px in [-3.4, 3.4]:
+		_box(pp, Vector3(px, 0.85, 0), Vector3(1.1, 1.7, 0.8), Color(0.92, 0.45, 0.12), true)
+	_sign(pp, Vector3(0, 7.3, 0), "इंडियन ऑयल पेट्रोल पंप", Color(1, 0.62, 0.2), 118)
+	# purab mein nadi (wavy strip)
+	for i in range(-6, 7):
+		var rx := 92.0 + sin(float(i) * 0.9) * 5.0
+		var seg := _cyl(w, Vector3(rx, 0.05, i * 17.0), 8.5, 0.1, Color(0.13, 0.42, 0.6), 24)
+		(seg.mesh as CylinderMesh).material = _mat(Color(0.13, 0.42, 0.6), 0.12, 0.35)
+	_sign(w, Vector3(80, 4.0, -20), "नदी", Color(0.65, 0.88, 1), 130)
+	# aur talab (uttar-purab + station ke dakshin-paschim, map jaise)
+	for pond in [[58.0, -52.0, 9.0], [66.0, -38.0, 6.5], [-30.0, 62.0, 10.0], [58.0, 34.0, 5.0], [-16.0, -44.0, 5.5]]:
+		var pw := _cyl(w, Vector3(pond[0], 0.07, pond[1]), pond[2], 0.14, Color(0.14, 0.42, 0.62), 30)
+		(pw.mesh as CylinderMesh).material = _mat(Color(0.14, 0.42, 0.62), 0.12, 0.35)
+		_cyl(w, Vector3(pond[0], 0.02, pond[1]), pond[2] + 1.2, 0.07, Color(0.74, 0.66, 0.5), 30)
 
 
 func _build_osm_roads(w: Node) -> void:
@@ -294,12 +457,12 @@ func _build_mission_marker() -> void:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_sign(marker, Vector3(0, 4.6, 0), "किराये का कमरा" if mission == 1 else "चाय दुकान", Color(1, 0.85, 0.3), 110)
-	# landlord / chai wala NPC at marker
-	var parts := _make_humanoid(Color(0.92, 0.8, 0.55) if mission == 1 else Color(0.9, 0.45, 0.2), Color(0.35, 0.3, 0.28))
-	var root: Node3D = parts["root"]
-	root.position = marker_pos + Vector3(-1.6, 0, 0)
-	root.rotation.y = PI * 0.5
-	add_child(root)
+	# landlord / chai wala NPC at marker (free CC0 model)
+	var npc_model := "indian-man-in-kurta" if mission == 1 else "indian-old-man-in-dhoti"
+	if not _load_model(self, npc_model, marker_pos + Vector3(-1.6, 0, 0), 1.72, PI * 0.5):
+		var parts := _make_humanoid(Color(0.92, 0.8, 0.55), Color(0.35, 0.3, 0.28))
+		(parts["root"] as Node3D).position = marker_pos + Vector3(-1.6, 0, 0)
+		add_child(parts["root"])
 
 func _interact() -> void:
 	if driving or player.global_position.distance_to(marker_pos) > 4.0:
@@ -326,8 +489,8 @@ func _build_shop(w: Node, pos: Vector3, side: float, name_text: String, c: Color
 	var s := Node3D.new()
 	s.position = pos
 	w.add_child(s)
-	_box(s, Vector3(0, 2.1, 0), Vector3(8, 4.2, 11), c, true)
-	_box(s, Vector3(0, 4.45, 0), Vector3(8.7, 0.5, 11.7), Color(0.45, 0.3, 0.22))
+	_box_tex(s, Vector3(0, 2.1, 0), Vector3(8, 4.2, 11), "plaster", c.lightened(0.35), true, 0.5)
+	_box_tex(s, Vector3(0, 4.45, 0), Vector3(8.7, 0.5, 11.7), "tin", Color(0.75, 0.62, 0.55), false, 0.3)
 	# shutter / opening facing road
 	_box(s, Vector3(-side * 4.05, 1.5, 0), Vector3(0.15, 3.0, 6.5), Color(0.25, 0.2, 0.16))
 	_box(s, Vector3(-side * 4.6, 3.35, 0), Vector3(1.6, 0.12, 8.5), c.darkened(0.35))  # awning
@@ -344,8 +507,11 @@ func _build_house(w: Node, pos: Vector3, c: Color, rng: RandomNumberGenerator) -
 	var height := 3.1 * floors
 	var bw := rng.randf_range(5.5, 8.5)
 	var bd := rng.randf_range(5.5, 8.0)
-	_box(h, Vector3(0, height * 0.5, 0), Vector3(bw, height, bd), c, true)
-	_box(h, Vector3(0, height + 0.18, 0), Vector3(bw + 0.7, 0.36, bd + 0.7), Color(0.55, 0.38, 0.3))
+	var wall_tex := "brick" if rng.randf() < 0.4 else "plaster"
+	_box_tex(h, Vector3(0, height * 0.5, 0), Vector3(bw, height, bd), wall_tex,
+		Color.WHITE if wall_tex == "brick" else c, true, 0.26)
+	_box_tex(h, Vector3(0, height + 0.18, 0), Vector3(bw + 0.7, 0.36, bd + 0.7), "tin",
+		Color(0.8, 0.7, 0.62), false, 0.32)
 	_box(h, Vector3(0, 1.15, bd * 0.5 + 0.06), Vector3(1.1, 2.3, 0.12), Color(0.35, 0.22, 0.14))
 	for f in floors:
 		for wx in [-bw * 0.28, bw * 0.28]:
@@ -357,8 +523,8 @@ func _build_public(w: Node, pos: Vector3, name_text: String, c: Color) -> void:
 	var b := Node3D.new()
 	b.position = pos
 	w.add_child(b)
-	_box(b, Vector3(0, 3.0, 0), Vector3(17, 6, 11), c, true)
-	_box(b, Vector3(0, 6.3, 0), Vector3(18, 0.6, 12), Color(0.5, 0.35, 0.28))
+	_box_tex(b, Vector3(0, 3.0, 0), Vector3(17, 6, 11), "plaster", c, true, 0.2)
+	_box_tex(b, Vector3(0, 6.3, 0), Vector3(18, 0.6, 12), "tin", Color(0.78, 0.66, 0.58), false, 0.3)
 	_box(b, Vector3(0, 1.6, 5.56), Vector3(2.4, 3.2, 0.15), Color(0.3, 0.2, 0.14))
 	for i in range(-3, 4):
 		if i == 0:
@@ -372,10 +538,13 @@ func _build_tree(w: Node, pos: Vector3, s: float) -> void:
 	t.position = pos
 	t.scale = Vector3.ONE * s
 	w.add_child(t)
-	_cyl(t, Vector3(0, 1.5, 0), 0.22, 3.0, Color(0.42, 0.3, 0.2), 8)
-	_sphere(t, Vector3(0, 4.1, 0), 1.9, Color(0.22, 0.5, 0.22), Vector3(1, 0.85, 1))
-	_sphere(t, Vector3(1.1, 3.4, 0.4), 1.25, Color(0.28, 0.56, 0.25))
-	_sphere(t, Vector3(-1.0, 3.5, -0.5), 1.15, Color(0.19, 0.46, 0.2))
+	_cyl(t, Vector3(0, 1.6, 0), 0.24, 3.2, Color(0.4, 0.29, 0.19), 9)
+	_cyl(t, Vector3(0.5, 2.9, 0.2), 0.1, 1.6, Color(0.4, 0.29, 0.19), 7).rotation_degrees.z = -32.0
+	_cyl(t, Vector3(-0.5, 3.0, -0.2), 0.1, 1.5, Color(0.4, 0.29, 0.19), 7).rotation_degrees.z = 30.0
+	for blob in [[Vector3(0, 4.4, 0), 2.0], [Vector3(1.25, 3.6, 0.45), 1.35], [Vector3(-1.15, 3.75, -0.55), 1.25],
+			[Vector3(0.4, 3.5, -1.1), 1.1], [Vector3(-0.45, 3.45, 1.05), 1.05]]:
+		var sp := _sphere(t, blob[0], blob[1], Color.WHITE, Vector3(1, 0.86, 1))
+		(sp.mesh as SphereMesh).material = _mat_tex("foliage", Color(0.92, 1.0, 0.9), 0.55)
 
 # ---------- humanoid (proportioned primitives, procedural anim) ----------
 func _make_humanoid(shirt: Color, pants: Color, skin := Color(0.62, 0.42, 0.3)) -> Dictionary:
@@ -435,17 +604,10 @@ func _build_player() -> void:
 	shape.shape = cap
 	shape.position.y = 0.9
 	player.add_child(shape)
-	if ResourceLoader.exists("res://assets/character.glb"):
-		var scene: PackedScene = load("res://assets/character.glb")
-		player_body = scene.instantiate()
-		player_body.rotation.y = PI  # glTF faces -Z; our walk yaw expects +Z
-		var wrap := Node3D.new()
-		wrap.add_child(player_body)
-		player.add_child(wrap)
-		limbs = {"root": wrap}
-		for part_name in ["leg_l", "leg_r", "arm_l", "arm_r", "shin_l", "shin_r", "fore_l", "fore_r"]:
-			limbs[part_name] = player_body.find_child(part_name, true, false)
-		player_body = wrap
+	var hero := _load_model(player, "realistic-young-indian-man", Vector3.ZERO, 1.76)
+	if hero:
+		player_body = hero
+		limbs = {"root": hero}
 	else:
 		limbs = _make_humanoid(Color(0.16, 0.38, 0.78), Color(0.16, 0.18, 0.28))
 		player_body = limbs["root"]
@@ -461,16 +623,24 @@ func _build_player() -> void:
 func _build_npcs() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1234
-	var shirts := [Color(0.9, 0.45, 0.2), Color(0.3, 0.7, 0.4), Color(0.92, 0.85, 0.6),
-		Color(0.75, 0.3, 0.5), Color(0.35, 0.5, 0.9), Color(0.9, 0.9, 0.9)]
-	for i in 14:
-		var parts := _make_humanoid(shirts[i % shirts.size()], Color(0.3, 0.28, 0.32))
-		var root: Node3D = parts["root"]
+	var models := ["realistic-young-indian-woman", "woman-in-traditional-sari", "indian-man-in-kurta",
+		"indian-old-man-in-dhoti", "indian-old-woman-in-sari", "indian-boy-character",
+		"indian-girl-character", "realistic-young-indian-man"]
+	var heights := [1.66, 1.64, 1.72, 1.68, 1.58, 1.32, 1.3, 1.74]
+	for i in 16:
+		var mi := i % models.size()
 		var lane_x := -3.4 if i % 2 == 0 else 3.4
-		root.position = Vector3(lane_x + rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-55.0, 55.0))
-		add_child(root)
-		npcs.append({"parts": parts, "root": root, "dir": 1.0 if i % 2 == 0 else -1.0,
-			"speed": rng.randf_range(1.1, 1.9), "phase": rng.randf_range(0.0, 6.0)})
+		var pos := Vector3(lane_x + rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-55.0, 42.0))
+		var root := _load_model(self, models[mi], pos, heights[mi])
+		if root == null:
+			continue
+		npcs.append({"parts": {"root": root}, "root": root, "dir": 1.0 if i % 2 == 0 else -1.0,
+			"speed": rng.randf_range(1.0, 1.8), "phase": rng.randf_range(0.0, 6.0)})
+	# police officer thana ke saamne khada
+	_load_model(self, "indian-police-officer", Vector3(24, 0, 14.5), 1.74, PI)
+	# station par khade log
+	_load_model(self, "woman-in-traditional-sari", Vector3(6, 0.9, 47.2), 1.64, PI)
+	_load_model(self, "indian-man-in-kurta", Vector3(-9, 0.9, 47.2), 1.72, PI)
 
 # ---------- car ----------
 func _build_car(pos: Vector3) -> void:
@@ -478,16 +648,14 @@ func _build_car(pos: Vector3) -> void:
 	car.position = pos
 	car.rotation.y = PI  # face -Z travel direction of road
 	add_child(car)
-	var paint := Color(0.72, 0.1, 0.12)
-	_box(car, Vector3(0, 0.52, 0), Vector3(1.78, 0.62, 4.3), paint, false, 0.32, 0.55)
-	_box(car, Vector3(0, 0.86, 1.55), Vector3(1.7, 0.28, 1.0), paint, false, 0.32, 0.55)  # bonnet slope block
-	_box(car, Vector3(0, 1.08, -0.25), Vector3(1.6, 0.58, 2.1), Color(0.12, 0.18, 0.26), false, 0.15, 0.6)  # glass cabin
-	_box(car, Vector3(0, 1.42, -0.25), Vector3(1.66, 0.1, 2.2), paint, false, 0.32, 0.55)  # roof
-	_box(car, Vector3(0, 0.34, 2.16), Vector3(1.8, 0.3, 0.12), Color(0.1, 0.1, 0.11))  # bumper
-	_box(car, Vector3(0, 0.34, -2.16), Vector3(1.8, 0.3, 0.12), Color(0.1, 0.1, 0.11))
+	# free CC0 realistic car model (Mint.gg), length ~4.35 m
+	var car_model := _load_model(car, "realistic-modern-car", Vector3.ZERO, 1.42)
+	if car_model:
+		# model normalised 1.9 long / 0.61 high: scale by height already, widen check via length
+		car_model.scale = Vector3.ONE * (4.35 / 1.9) / (1.42 / 1.9)
+	else:
+		_box(car, Vector3(0, 0.52, 0), Vector3(1.78, 0.62, 4.3), Color(0.72, 0.1, 0.12), false, 0.32, 0.55)
 	for sx in [-0.62, 0.62]:
-		_box(car, Vector3(sx, 0.68, 2.14), Vector3(0.42, 0.18, 0.08), Color(1, 0.92, 0.65), false, 0.2)
-		_box(car, Vector3(sx, 0.68, -2.14), Vector3(0.42, 0.16, 0.08), Color(0.85, 0.1, 0.12), false, 0.2)
 		var head := SpotLight3D.new()
 		head.position = Vector3(sx, 0.7, 2.2)
 		head.rotation_degrees = Vector3(-6, 180, 0)
@@ -496,20 +664,11 @@ func _build_car(pos: Vector3) -> void:
 		head.spot_range = 26.0
 		head.spot_angle = 32.0
 		car.add_child(head)
-	for wx in [-0.82, 0.82]:
-		for wz in [-1.42, 1.42]:
-			var wheel := MeshInstance3D.new()
-			var mesh := CylinderMesh.new()
-			mesh.top_radius = 0.36
-			mesh.bottom_radius = 0.36
-			mesh.height = 0.26
-			mesh.radial_segments = 20
-			mesh.material = _mat(Color(0.07, 0.07, 0.08), 0.9)
-			wheel.mesh = mesh
-			wheel.position = Vector3(wx, 0.36, wz)
-			wheel.rotation_degrees.z = 90.0
-			car.add_child(wheel)
-			car_wheels.append(wheel)
+	# parked free vehicles bazaar/station ke paas: auto, tractor, bike
+	_load_model(self, "auto-rickshaw", Vector3(-4.2, 0, 30), 1.85, 0.0)
+	_load_model(self, "indian-farm-tractor", Vector3(4.4, 0, -18), 2.35, PI)
+	_load_model(self, "naked-street-motorcycle", Vector3(-4.4, 0, 6), 1.22, 0.25)
+	_load_model(self, "auto-rickshaw", Vector3(9, 0, 38), 1.85, -PI * 0.5)
 
 # ---------- HUD ----------
 func _build_hud() -> void:
@@ -632,8 +791,16 @@ func _walk(delta: float) -> void:
 			player_body.rotation.y = lerp_angle(player_body.rotation.y, target_yaw, delta * 10.0)
 		walk_phase += delta * (11.0 if running else 7.5)
 		_animate_humanoid(limbs, walk_phase, 1.15 if running else 0.85)
+		if player_body:
+			player_body.position.y = absf(sin(walk_phase)) * (0.075 if running else 0.05)
+			player_body.rotation.z = sin(walk_phase) * 0.045
+			player_body.rotation.x = 0.1 if running else 0.05
 	else:
 		_animate_humanoid(limbs, walk_phase, 0.0)
+		if player_body:
+			player_body.position.y = lerpf(player_body.position.y, 0.0, delta * 8.0)
+			player_body.rotation.z = lerpf(player_body.rotation.z, 0.0, delta * 8.0)
+			player_body.rotation.x = lerpf(player_body.rotation.x, 0.0, delta * 8.0)
 	if player.is_on_floor():
 		vel_y = -0.5
 		if Input.is_key_pressed(KEY_SPACE):
@@ -694,7 +861,8 @@ func _update_npcs(delta: float) -> void:
 		elif root.position.z < -62.0:
 			n["dir"] = 1.0
 		root.rotation.y = 0.0 if float(n["dir"]) > 0.0 else PI
-		_animate_humanoid(n["parts"], float(n["phase"]), 0.8)
+		root.position.y = absf(sin(float(n["phase"]))) * 0.045
+		root.rotation.z = sin(float(n["phase"])) * 0.04
 
 func _update_camera(delta: float) -> void:
 	var target := car.global_position + Vector3(0, 1.4, 0) if driving else player.global_position + Vector3(0, 1.65, 0)
@@ -721,14 +889,14 @@ func _update_hud() -> void:
 
 func _process(_delta: float) -> void:
 	frames += 1
-	if screenshot_mode and frames == 90:
+	if screenshot_mode and frames == 25:
 		# pose for proof shot: player near car on bazaar street, morning light
-		time_of_day = 0.36
-		player.global_position = Vector3(8.0, 0.2, 38.0)
-		player_body.rotation.y = 2.5
-		cam_yaw = -2.5
-		cam_pitch = -0.24
-	if screenshot_mode and frames == 110:
+		time_of_day = 0.37
+		player.global_position = Vector3(-0.6, 0.2, 21.0)
+		player_body.rotation.y = 0.35
+		cam_yaw = 0.35
+		cam_pitch = -0.17
+	if screenshot_mode and frames == 45:
 		var img := get_viewport().get_texture().get_image()
 		var path := OS.get_user_data_dir() + "/nirmali-godot-screenshot.png"
 		img.save_png(path)

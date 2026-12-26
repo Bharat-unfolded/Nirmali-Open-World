@@ -34,3 +34,16 @@ not a finished GTA-level game.
 - Real OpenStreetMap roads of Nirmali in `data/roads.json` (ODbL, centre 26.307N 86.574E, 1 unit = 20 m) drawn in game + railway line.
 - Chapter 1 missions: 1) किराये का कमरा ढूँढो — yellow marker, F to talk, rent ₹200. 2) चाय दुकान वाले से मिलो — earn ₹100. Hindi HUD + dialogue.
 - Controls add: F = बात करो.
+
+## Update 26 Dec 2026 (v3)
+- Free CC0 models (Mint.gg, see assets/LICENSES.md): realistic young Indian man
+  main character, 8 NPC types (sari woman, kurta man, old man/woman, boy, girl,
+  police), realistic car (drivable), auto rickshaw, tractor, motorcycle.
+  Models are static (no skeleton) — movement uses procedural bobbing/sway.
+- Real Nirmali layout from Vikash's map: Madhepur-Majari Road (west),
+  Nirmali-Mahua Road (NE diagonal), Kewat Tola lanes, railway station + train
+  + Hanuman Temple (south), river (east), ponds, Indian Oil petrol pump,
+  Harari High School, Chemistry Adda, real shop names (Bhagya Laxmi Traders,
+  Nahar Traders, Sri Ram Hotel, Vansh Family Restaurant, Good Luck, CNG Store).
+- Procedural textures (brick/plaster/asphalt/ground/tin/foliage/field),
+  procedural sky, glow, SSAO (Forward+), ACES tonemap.
