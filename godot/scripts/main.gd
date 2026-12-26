@@ -40,6 +40,13 @@ var dialogue_timer := 0.0
 var marker: Node3D
 var marker_pos := Vector3(13, 0, 44)
 var frames := 0
+var traffic: Array = []
+var audio_players := {}
+var voice_cooldown := 0.0
+var interior_pos := Vector3.ZERO
+var inside := false
+var shop_owned := false
+var delivery_box: Node3D
 var screenshot_mode := false
 
 func _ready() -> void:
@@ -49,6 +56,9 @@ func _ready() -> void:
 	_build_player()
 	_build_car(Vector3(3.1, 0, 13))
 	_build_npcs()
+	_build_traffic()
+	_build_interiors()
+	_build_audio()
 	_build_hud()
 	_build_mission_marker()
 	if not screenshot_mode:
@@ -456,30 +466,77 @@ func _build_mission_marker() -> void:
 	var m := beam.mesh.material as StandardMaterial3D
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_sign(marker, Vector3(0, 4.6, 0), "किराये का कमरा" if mission == 1 else "चाय दुकान", Color(1, 0.85, 0.3), 110)
+	var labels := {1: "किराये का कमरा", 2: "चाय दुकान", 3: "सामान उठाओ", 4: "स्टेशन पहुँचाओ", 5: "दुकान खरीदो ₹700"}
+	_sign(marker, Vector3(0, 4.6, 0), labels.get(mission, ""), Color(1, 0.85, 0.3), 110)
 	# landlord / chai wala NPC at marker (free CC0 model)
-	var npc_model := "indian-man-in-kurta" if mission == 1 else "indian-old-man-in-dhoti"
+	var npc_model := "indian-man-in-kurta" if mission in [1, 5] else "indian-old-man-in-dhoti"
 	if not _load_model(self, npc_model, marker_pos + Vector3(-1.6, 0, 0), 1.72, PI * 0.5):
 		var parts := _make_humanoid(Color(0.92, 0.8, 0.55), Color(0.35, 0.3, 0.28))
 		(parts["root"] as Node3D).position = marker_pos + Vector3(-1.6, 0, 0)
 		add_child(parts["root"])
 
 func _interact() -> void:
-	if driving or player.global_position.distance_to(marker_pos) > 4.0:
+	if driving:
+		return
+	# interior darwaze: chai dukaan (7.5,-40) <-> andar (30,-36); kamra (13,44) <-> (24,40)
+	if player.global_position.distance_to(Vector3(7.5, 0, -40)) < 3.2 and mission >= 3:
+		player.global_position = Vector3(30, 0.3, -35.6)
+		_show_dialogue("चाय दुकान के अंदर आ गए। बाहर निकलने के लिए दरवाज़े पर F दबाओ।")
+		return
+	if player.global_position.distance_to(Vector3(30, 0, -35.6)) < 3.2:
+		player.global_position = Vector3(7.5, 0.3, -40)
+		return
+	if player.global_position.distance_to(Vector3(13, 0, 44)) < 3.2 and mission >= 2:
+		player.global_position = Vector3(24, 0.3, 48.4)
+		_show_dialogue("ये तुम्हारा किराये का कमरा है। बिस्तर, मेज़, अलमारी सब है।")
+		return
+	if player.global_position.distance_to(Vector3(24, 0, 48.4)) < 3.2:
+		player.global_position = Vector3(13, 0.3, 44)
+		return
+	if player.global_position.distance_to(marker_pos) > 4.5:
 		return
 	if mission == 1:
 		money -= 200
 		mission = 2
 		marker_pos = Vector3(7.5, 0, -40)
+		_play_voice("landlord")
 		_show_dialogue("मकान मालिक: आओ बेटा, कमरा तुम्हारा हुआ। किराया ₹200 मिल गया।\nअब बाज़ार में चाय दुकान वाले से मिलो, काम मिलेगा।")
 		_build_mission_marker()
 	elif mission == 2:
 		money += 100
 		mission = 3
-		if marker:
-			marker.queue_free()
-			marker = null
-		_show_dialogue("चाय वाला: अरे भैया, काम पर लग गए! ये लो ₹100।\nChapter 1 पूरा — अब निर्मली में घूमो, गाड़ी चलाओ।")
+		marker_pos = Vector3(7.5, 0, -34)
+		_play_voice("chaiwala")
+		_show_dialogue("चाय वाला: अरे भैया, काम पर लग गए! ये लो ₹100।\nअब ये सामान उठाओ और स्टेशन पहुँचाओ।")
+		_build_mission_marker()
+	elif mission == 3:
+		mission = 4
+		marker_pos = Vector3(-2, 0, 44)
+		_play_voice("delivery")
+		delivery_box = _box(self, Vector3(0, 2.1, 0), Vector3(0.55, 0.45, 0.55), Color(0.72, 0.55, 0.35))
+		_show_dialogue("सामान उठा लिया। अब निर्मली स्टेशन पहुँचाओ (पीला निशान)।")
+		_build_mission_marker()
+	elif mission == 4:
+		money += 300
+		mission = 5
+		marker_pos = Vector3(7.5, 0, -23)
+		if delivery_box:
+			delivery_box.queue_free()
+			delivery_box = null
+		_show_dialogue("डिलीवरी हो गई! ₹300 मिले।\nअब ₹700 जमा करके अपनी दुकान खरीदो — Chapter 2 शुरू!")
+		_build_mission_marker()
+	elif mission == 5:
+		if money >= 700:
+			money -= 700
+			shop_owned = true
+			mission = 6
+			if marker:
+				marker.queue_free()
+				marker = null
+			_play_voice("shopbuy")
+			_show_dialogue("बधाई हो! ये दुकान अब तुम्हारी हुई।\nChapter 2 पूरा — From Zero to Empire का सफ़र जारी है!")
+		else:
+			_show_dialogue("दुकान के लिए ₹700 चाहिए, तुम्हारे पास ₹%d हैं।\nगाड़ी चलाओ, घूमो, और काम करके पैसे जमा करो।" % money)
 
 func _show_dialogue(text: String) -> void:
 	dialogue_label.text = text
@@ -670,6 +727,98 @@ func _build_car(pos: Vector3) -> void:
 	_load_model(self, "naked-street-motorcycle", Vector3(-4.4, 0, 6), 1.22, 0.25)
 	_load_model(self, "auto-rickshaw", Vector3(9, 0, 38), 1.85, -PI * 0.5)
 
+
+# ---------- Hindi voice (offline TTS files, espeak-ng) ----------
+func _build_audio() -> void:
+	for name_text in ["npc1", "npc2", "npc3", "npc4", "landlord", "chaiwala", "delivery", "shopbuy", "horn"]:
+		var path: String = "res://assets/audio/" + str(name_text) + ".mp3"
+		if not FileAccess.file_exists(path):
+			continue
+		var stream := AudioStreamMP3.new()
+		stream.data = FileAccess.get_file_as_bytes(path)
+		var ap := AudioStreamPlayer.new()
+		ap.stream = stream
+		ap.volume_db = -4.0
+		add_child(ap)
+		audio_players[name_text] = ap
+
+func _play_voice(name_text: String) -> void:
+	if audio_players.has(name_text):
+		(audio_players[name_text] as AudioStreamPlayer).play()
+
+# ---------- traffic: car/auto/bike sadak par ----------
+func _build_traffic() -> void:
+	var specs := [
+		["realistic-modern-car", 1.42, 2.2, -70.0, 1.0, 9.0],
+		["auto-rickshaw", 1.85, -2.2, 40.0, -1.0, 6.0],
+		["naked-street-motorcycle", 1.22, 2.6, 10.0, 1.0, 11.0],
+		["indian-farm-tractor", 2.35, -2.4, -30.0, -1.0, 4.5],
+		["auto-rickshaw", 1.85, 2.2, -45.0, 1.0, 6.5],
+	]
+	for spec in specs:
+		var root := _load_model(self, spec[0], Vector3(spec[2], 0, spec[3]), spec[1],
+			0.0 if spec[4] > 0.0 else PI)
+		if root:
+			traffic.append({"root": root, "dir": spec[4], "speed": spec[5],
+				"lane": spec[2], "horn_cd": randf_range(4.0, 14.0)})
+
+func _update_traffic(delta: float) -> void:
+	for t in traffic:
+		var root: Node3D = t["root"]
+		var dir: float = t["dir"]
+		var speed: float = t["speed"]
+		# player/NPC saamne ho to rukna + horn
+		var ahead := root.global_position + Vector3(0, 0, dir * 7.0)
+		var blocked := false
+		if not driving and absf(player.global_position.x - root.global_position.x) < 2.2 \
+				and (player.global_position.z - root.global_position.z) * dir > 0.0 \
+				and (player.global_position.z - root.global_position.z) * dir < 8.0:
+			blocked = true
+		if blocked:
+			speed = 0.0
+			t["horn_cd"] = float(t["horn_cd"]) - delta
+			if float(t["horn_cd"]) <= 0.0:
+				_play_voice("horn")
+				t["horn_cd"] = 2.5
+		root.position.z += dir * speed * delta
+		root.position.y = absf(sin(root.position.z * 1.4)) * 0.02
+		if root.position.z > 78.0:
+			root.position.z = -78.0
+		elif root.position.z < -78.0:
+			root.position.z = 78.0
+
+# ---------- interiors: chai dukaan + kiraye ka kamra andar ----------
+func _build_interiors() -> void:
+	# chai dukaan interior (bazaar, x=10.5 z=-40 shop ke peeche alag room)
+	_make_room(Vector3(30, 0, -40), "चाय दुकान — अंदर", Color(0.94, 0.82, 0.62))
+	_make_room(Vector3(24, 0, 44), "मेरा किराये का कमरा", Color(0.85, 0.88, 0.94))
+
+func _make_room(pos: Vector3, title: String, wall: Color) -> void:
+	var r := Node3D.new()
+	r.position = pos
+	add_child(r)
+	_box_tex(r, Vector3(0, 0.06, 0), Vector3(9, 0.12, 9), "concrete", Color(0.92, 0.9, 0.86), true, 0.3)
+	_box_tex(r, Vector3(0, 1.7, -4.5), Vector3(9, 3.4, 0.3), "plaster", wall, true, 0.3)
+	_box_tex(r, Vector3(-4.5, 1.7, 0), Vector3(0.3, 3.4, 9), "plaster", wall, true, 0.3)
+	_box_tex(r, Vector3(4.5, 1.7, 0), Vector3(0.3, 3.4, 9), "plaster", wall, true, 0.3)
+	_box_tex(r, Vector3(-2.8, 1.7, 4.5), Vector3(3.4, 3.4, 0.3), "plaster", wall, true, 0.3)
+	_box_tex(r, Vector3(2.8, 1.7, 4.5), Vector3(3.4, 3.4, 0.3), "plaster", wall, true, 0.3)
+	_box_tex(r, Vector3(0, 3.55, 0), Vector3(9.4, 0.3, 9.4), "tin", Color(0.8, 0.72, 0.64), false, 0.3)
+	# furniture: counter/bed, table, kursi, almari
+	_box(r, Vector3(-2.6, 0.55, -3.2), Vector3(3.6, 1.1, 1.1), Color(0.5, 0.34, 0.2), true)
+	_box(r, Vector3(2.8, 0.4, -3.4), Vector3(2.2, 0.8, 1.1), Color(0.35, 0.5, 0.75), true)
+	_box(r, Vector3(0.4, 0.45, 0.6), Vector3(1.6, 0.9, 1.0), Color(0.62, 0.45, 0.3), true)
+	_box(r, Vector3(3.9, 1.1, 1.8), Vector3(0.9, 2.2, 1.6), Color(0.45, 0.3, 0.18), true)
+	_cyl(r, Vector3(-3.6, 0.35, 2.8), 0.32, 0.7, Color(0.75, 0.3, 0.25), 12)
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(0, 3.0, 0)
+	lamp.light_color = Color(1, 0.88, 0.7)
+	lamp.light_energy = 1.1
+	lamp.omni_range = 10.0
+	r.add_child(lamp)
+	_sphere(r, Vector3(0, 3.1, 0), 0.16, Color(1, 0.92, 0.7))
+	_sign(r, Vector3(0, 2.9, -4.25), title, Color(0.35, 0.2, 0.1), 86)
+
 # ---------- HUD ----------
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
@@ -758,6 +907,17 @@ func _physics_process(delta: float) -> void:
 	else:
 		_walk(delta)
 	_update_npcs(delta)
+	_update_traffic(delta)
+	if delivery_box and not driving:
+		delivery_box.global_position = player.global_position + Vector3(0, 2.05, 0)
+		delivery_box.rotation.y = player_body.rotation.y
+	voice_cooldown = maxf(0.0, voice_cooldown - delta)
+	if voice_cooldown <= 0.0 and not driving:
+		for n in npcs:
+			if player.global_position.distance_to((n["root"] as Node3D).global_position) < 3.0:
+				_play_voice("npc" + str(randi_range(1, 4)))
+				voice_cooldown = 9.0
+				break
 	_update_camera(delta)
 	if dialogue_timer > 0.0:
 		dialogue_timer -= delta
@@ -792,9 +952,9 @@ func _walk(delta: float) -> void:
 		walk_phase += delta * (11.0 if running else 7.5)
 		_animate_humanoid(limbs, walk_phase, 1.15 if running else 0.85)
 		if player_body:
-			player_body.position.y = absf(sin(walk_phase)) * (0.075 if running else 0.05)
-			player_body.rotation.z = sin(walk_phase) * 0.045
-			player_body.rotation.x = 0.1 if running else 0.05
+			player_body.position.y = absf(sin(walk_phase)) * (0.09 if running else 0.055)
+			player_body.rotation.z = sin(walk_phase) * 0.07
+			player_body.rotation.x = (0.16 if running else 0.07) + sin(walk_phase * 2.0) * 0.02
 	else:
 		_animate_humanoid(limbs, walk_phase, 0.0)
 		if player_body:
@@ -861,8 +1021,9 @@ func _update_npcs(delta: float) -> void:
 		elif root.position.z < -62.0:
 			n["dir"] = 1.0
 		root.rotation.y = 0.0 if float(n["dir"]) > 0.0 else PI
-		root.position.y = absf(sin(float(n["phase"]))) * 0.045
-		root.rotation.z = sin(float(n["phase"])) * 0.04
+		root.position.y = absf(sin(float(n["phase"]))) * 0.055
+		root.rotation.z = sin(float(n["phase"])) * 0.065
+		root.rotation.x = 0.06 + sin(float(n["phase"]) * 2.0) * 0.018
 
 func _update_camera(delta: float) -> void:
 	var target := car.global_position + Vector3(0, 1.4, 0) if driving else player.global_position + Vector3(0, 1.65, 0)
@@ -877,8 +1038,11 @@ func _update_camera(delta: float) -> void:
 func _update_hud() -> void:
 	var mode := "गाड़ी चला रहे हो - %d km/h" % int(absf(car_speed) * 3.6) if driving else "पैदल"
 	hud_label.text = "निर्मली - From Zero to Empire\n₹%d   समय %s   %s\nWASD चलो - Shift दौड़ो - Space कूदो - E गाड़ी - T समय बदलो" % [money, _clock_text(), mode]
-	mission_label.text = "Mission: किराये का कमरा ढूँढो (पीला निशान)" if mission == 1 else ("Mission: चाय दुकान वाले से मिलो" if mission == 2 else "Chapter 1 पूरा! निर्मली घूमो")
-	if not driving and mission < 3 and player.global_position.distance_to(marker_pos) < 4.0:
+	var mtexts := {1: "Mission: किराये का कमरा ढूँढो (पीला निशान)", 2: "Mission: चाय दुकान वाले से मिलो",
+		3: "Mission: सामान उठाओ", 4: "Mission: सामान स्टेशन पहुँचाओ",
+		5: "Mission: ₹700 जमा करके दुकान खरीदो (पास ₹%d)" % money, 6: "दुकान तुम्हारी! Chapter 2 पूरा"}
+	mission_label.text = mtexts.get(mission, "")
+	if not driving and mission < 6 and player.global_position.distance_to(marker_pos) < 4.0:
 		prompt_label.text = "F दबाओ — बात करो"
 	elif driving:
 		prompt_label.text = "E दबाओ — गाड़ी से उतरो"

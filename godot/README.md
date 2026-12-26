@@ -47,3 +47,15 @@ not a finished GTA-level game.
   Nahar Traders, Sri Ram Hotel, Vansh Family Restaurant, Good Luck, CNG Store).
 - Procedural textures (brick/plaster/asphalt/ground/tin/foliage/field),
   procedural sky, glow, SSAO (Forward+), ACES tonemap.
+
+## Update 26 Dec 2026 (v4)
+- Traffic: car, 2 auto, bike, tractor bazaar road par chalte hain; player saamne
+  aaye to rukte hain aur horn bajate hain.
+- Missions Chapter 1-2: 1) kiraye ka kamra ₹200, 2) chai dukaan kaam ₹100,
+  3) saaman uthao, 4) station delivery ₹300, 5) ₹700 mein apni dukaan kharido.
+- Interiors: chai dukaan aur kiraye ke kamre ke andar F dabakar jana
+  (counter/bed/table/almari, light).
+- Hindi voice: offline TTS lines (assets/audio/*.mp3, espeak-ng) — NPC paas
+  jaane par bolte hain, mission dialogue mein bhi awaaz. Horn sound bhi hai.
+- Walk animation procedural behtar: body sway, lean, bobbing (static CC0
+  models mein skeleton nahi hai, haath-pair abhi nahi hilte — sach).
