@@ -59,3 +59,19 @@ not a finished GTA-level game.
   jaane par bolte hain, mission dialogue mein bhi awaaz. Horn sound bhi hai.
 - Walk animation procedural behtar: body sway, lean, bobbing (static CC0
   models mein skeleton nahi hai, haath-pair abhi nahi hilte — sach).
+
+## v5 update (26 Dec 2026)
+- Haath-pair animation: main character + kuch NPC ab sach mein Walk/Run/Idle
+  animation chalate hain (Blender rig, automatic weights).
+- 16 gaon naam board + sadak ke saath: Hardi, Bina, Ekma, Baruari, Bairo,
+  Laukaha, Sukhpur Solhani, Baspiti, Kariho, Goth Baruari, Chain Singh Patti,
+  Malhani, Laurah, Mahuwa, Sakhua, Telwa. Map bada (760x760).
+- Chapter 3-4 mission: restaurant ₹2000, hotel ₹5000, bike showroom ₹8000,
+  car showroom ₹15000 kharidna; business se har 30 sec aamdani; station
+  delivery repeat ₹300.
+- Police/gang: traffic takkar par Wanted star, police car chase + jurmana;
+  aakhri mission mein gang se mukabala (F dabao).
+- Save/Load: F5 save, F9 load (auto-load start par). Bank: petrol pump ATM
+  par F. Phone/map: M dabao.
+- Mausam: R dabao — saaf / baarish / kohra.
+- Janwar: gaay, kutta, bakri ghoomte hain.

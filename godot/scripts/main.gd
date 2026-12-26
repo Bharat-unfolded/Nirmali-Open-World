@@ -48,6 +48,20 @@ var inside := false
 var shop_owned := false
 var delivery_box: Node3D
 var screenshot_mode := false
+var w_ref: Node3D
+var player_anim: AnimationPlayer
+var bank := 0
+var wanted := 0
+var weather := 0  # 0 clear 1 rain 2 fog
+var rain: GPUParticles3D
+var animals: Array = []
+var gang: Array = []
+var gang_hp := 3
+var police: Node3D
+var income_timer := 0.0
+var map_label: Label
+var map_open := false
+var owned := {"shop": false, "restaurant": false, "hotel": false, "bike_showroom": false, "car_showroom": false}
 
 func _ready() -> void:
 	screenshot_mode = "--screenshot" in OS.get_cmdline_user_args() or "--screenshot" in OS.get_cmdline_args()
@@ -60,7 +74,12 @@ func _ready() -> void:
 	_build_interiors()
 	_build_audio()
 	_build_hud()
+	_build_villages(w_ref)
+	_build_businesses(w_ref)
+	_build_animals()
+	_build_weather()
 	_build_mission_marker()
+	_load_game(true)
 	if not screenshot_mode:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -255,9 +274,10 @@ func _update_sun(delta: float) -> void:
 func _build_world() -> void:
 	var w := Node3D.new()
 	w.name = "World"
+	w_ref = w
 	add_child(w)
 	# ground (fields/earth) textured
-	_box_tex(w, Vector3(0, -0.25, 0), Vector3(280, 0.5, 280), "ground", Color(1.05, 1.05, 0.95), true, 0.045)
+	_box_tex(w, Vector3(0, -0.25, 0), Vector3(760, 0.5, 760), "ground", Color(1.05, 1.05, 0.95), true, 0.045)
 	# Madhepur-Majari Road: paschim mein uttar-dakshin (asal layout, Vikash ke map se)
 	_box_tex(w, Vector3(-52, 0.02, -18), Vector3(8, 0.06, 150), "asphalt", Color.WHITE, false, 0.42)
 	# bazaar main street (Kewat Tola purab taraf)
@@ -466,7 +486,7 @@ func _build_mission_marker() -> void:
 	var m := beam.mesh.material as StandardMaterial3D
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var labels := {1: "किराये का कमरा", 2: "चाय दुकान", 3: "सामान उठाओ", 4: "स्टेशन पहुँचाओ", 5: "दुकान खरीदो ₹700"}
+	var labels := {1: "किराये का कमरा", 2: "चाय दुकान", 3: "सामान उठाओ", 4: "स्टेशन पहुँचाओ", 5: "दुकान खरीदो ₹700", 6: "रेस्टोरेंट खरीदो ₹2000", 7: "होटल खरीदो ₹5000", 8: "बाइक शोरूम ₹8000", 9: "कार शोरूम ₹15000", 10: "गैंग से मुकाबला", 11: "Empire पूरा!"}
 	_sign(marker, Vector3(0, 4.6, 0), labels.get(mission, ""), Color(1, 0.85, 0.3), 110)
 	# landlord / chai wala NPC at marker (free CC0 model)
 	var npc_model := "indian-man-in-kurta" if mission in [1, 5] else "indian-old-man-in-dhoti"
@@ -477,6 +497,43 @@ func _build_mission_marker() -> void:
 
 func _interact() -> void:
 	if driving:
+		return
+	# gang fight
+	for g in gang:
+		if is_instance_valid(g) and player.global_position.distance_to((g as Node3D).global_position) < 3.0:
+			gang_hp -= 1
+			(g as Node3D).global_position += (g as Node3D).global_position.direction_to(player.global_position) * -4.0
+			if gang_hp <= 0:
+				for gg in gang:
+					if is_instance_valid(gg):
+						(gg as Node3D).queue_free()
+				gang.clear()
+				money += 5000
+				mission = 11
+				if marker:
+					marker.queue_free()
+					marker = null
+				_show_dialogue("गैंग हार गया! ₹5000 इनाम। तुम निर्मली के सबसे बड़े बिज़नेसमैन बन गए — EMPIRE पूरा!")
+				_save_game()
+			else:
+				_show_dialogue("मुकाबला जारी है! गैंग की ताकत बची: %d" % gang_hp)
+			return
+	# ATM petrol pump par: B se bank, yahan F se jama/nikaal
+	if player.global_position.distance_to(Vector3(52, 0, 82)) < 6.0:
+		if money > 0:
+			bank += money
+			_show_dialogue("ATM: ₹%d बैंक में जमा। बैंक बैलेंस ₹%d" % [money, bank])
+			money = 0
+		elif bank > 0:
+			money += bank
+			_show_dialogue("ATM: बैंक से ₹%d निकाले।" % bank)
+			bank = 0
+		_save_game()
+		return
+	# station delivery repeat job
+	if mission >= 6 and player.global_position.distance_to(Vector3(-2, 0, 44)) < 4.5:
+		money += 300
+		_show_dialogue("डिलीवरी पूरी! ₹300 मिले।")
 		return
 	# interior darwaze: chai dukaan (7.5,-40) <-> andar (30,-36); kamra (13,44) <-> (24,40)
 	if player.global_position.distance_to(Vector3(7.5, 0, -40)) < 3.2 and mission >= 3:
@@ -529,14 +586,36 @@ func _interact() -> void:
 		if money >= 700:
 			money -= 700
 			shop_owned = true
+			owned["shop"] = true
 			mission = 6
-			if marker:
-				marker.queue_free()
-				marker = null
+			marker_pos = Vector3(-16, 0, -50)
 			_play_voice("shopbuy")
-			_show_dialogue("बधाई हो! ये दुकान अब तुम्हारी हुई।\nChapter 2 पूरा — From Zero to Empire का सफ़र जारी है!")
+			_show_dialogue("बधाई हो! दुकान तुम्हारी हुई, रोज़ आमदनी आएगी।\nChapter 3: अब ₹2000 जमा करके रेस्टोरेंट खरीदो। स्टेशन पर F दबाकर डिलीवरी से भी पैसे कमाओ।")
+			_build_mission_marker()
+			_save_game()
 		else:
 			_show_dialogue("दुकान के लिए ₹700 चाहिए, तुम्हारे पास ₹%d हैं।\nगाड़ी चलाओ, घूमो, और काम करके पैसे जमा करो।" % money)
+	elif mission in [6, 7, 8, 9]:
+		var costs := {6: 2000, 7: 5000, 8: 8000, 9: 15000}
+		var keys := {6: "restaurant", 7: "hotel", 8: "bike_showroom", 9: "car_showroom"}
+		var names := {6: "रेस्टोरेंट", 7: "होटल", 8: "बाइक शोरूम", 9: "कार शोरूम"}
+		var cost: int = costs[mission]
+		if money + bank >= cost:
+			var from_bank := mini(bank, cost)
+			bank -= from_bank
+			money -= cost - from_bank
+			owned[keys[mission]] = true
+			_show_dialogue("बधाई हो! %s तुम्हारा हुआ। आमदनी और बढ़ेगी!" % names[mission])
+			mission += 1
+			marker_pos = {7: Vector3(16, 0, -58), 8: Vector3(-16, 0, 58), 9: Vector3(16, 0, 58), 10: Vector3(26, 0, 2)}[mission]
+			if mission == 10:
+				_spawn_gang()
+			_build_mission_marker()
+			_save_game()
+		else:
+			_show_dialogue("%s के लिए ₹%d चाहिए। पास कुल ₹%d हैं।\nदुकान की आमदनी और स्टेशन डिलीवरी (F) से पैसे जमा करो।" % [names[mission], cost, money + bank])
+	elif mission == 10:
+		_show_dialogue("गैंग वाले आ गए! उनके पास जाकर F दबाकर मुकाबला करो।")
 
 func _show_dialogue(text: String) -> void:
 	dialogue_label.text = text
@@ -661,7 +740,9 @@ func _build_player() -> void:
 	shape.shape = cap
 	shape.position.y = 0.9
 	player.add_child(shape)
-	var hero := _load_model(player, "realistic-young-indian-man", Vector3.ZERO, 1.76)
+	var hero := _load_model(player, "animated-indian-man", Vector3.ZERO, 1.76)
+	if hero:
+		player_anim = _find_anim(hero)
 	if hero:
 		player_body = hero
 		limbs = {"root": hero}
@@ -688,9 +769,12 @@ func _build_npcs() -> void:
 		var mi := i % models.size()
 		var lane_x := -3.4 if i % 2 == 0 else 3.4
 		var pos := Vector3(lane_x + rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-55.0, 42.0))
-		var root := _load_model(self, models[mi], pos, heights[mi])
+		var root := _load_model(self, "animated-indian-man" if i % 3 == 0 else models[mi], pos, heights[mi])
 		if root == null:
 			continue
+		var ap := _find_anim(root)
+		if ap and ap.has_animation("Walk"):
+			ap.play("Walk")
 		npcs.append({"parts": {"root": root}, "root": root, "dir": 1.0 if i % 2 == 0 else -1.0,
 			"speed": rng.randf_range(1.0, 1.8), "phase": rng.randf_range(0.0, 6.0)})
 	# police officer thana ke saamne khada
@@ -870,6 +954,15 @@ func _build_hud() -> void:
 	if font:
 		dialogue_label.add_theme_font_override("font", font)
 	layer.add_child(dialogue_label)
+	map_label = Label.new()
+	map_label.position = Vector2(760, 14)
+	map_label.add_theme_font_size_override("font_size", 21)
+	map_label.add_theme_color_override("font_color", Color.WHITE)
+	map_label.add_theme_color_override("font_shadow_color", Color(0,0,0,0.9))
+	if font:
+		map_label.add_theme_font_override("font", font)
+	map_label.visible = false
+	layer.add_child(map_label)
 
 func _clock_text() -> String:
 	var mins := int(time_of_day * 24.0 * 60.0)
@@ -887,6 +980,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_car()
 		if event.keycode == KEY_F:
 			_interact()
+		if event.keycode == KEY_R:
+			weather = (weather + 1) % 3
+			_apply_weather()
+		if event.keycode == KEY_M:
+			map_open = not map_open
+			map_label.visible = map_open
+		if event.keycode == KEY_F5:
+			_save_game()
+			_show_dialogue("Game save ho gaya.")
+		if event.keycode == KEY_F9:
+			_load_game(false)
 		if event.keycode == KEY_T:
 			time_of_day = fmod(time_of_day + 0.125, 1.0)  # skip 3 hours
 
@@ -907,6 +1011,11 @@ func _physics_process(delta: float) -> void:
 	else:
 		_walk(delta)
 	_update_npcs(delta)
+	_update_animals(delta)
+	_update_police_gang(delta)
+	_update_income(delta)
+	if rain:
+		rain.global_position = player.global_position + Vector3(0, 14, 0)
 	_update_traffic(delta)
 	if delivery_box and not driving:
 		delivery_box.global_position = player.global_position + Vector3(0, 2.05, 0)
@@ -950,12 +1059,18 @@ func _walk(delta: float) -> void:
 			var target_yaw := atan2(move.x, move.z)
 			player_body.rotation.y = lerp_angle(player_body.rotation.y, target_yaw, delta * 10.0)
 		walk_phase += delta * (11.0 if running else 7.5)
+		if player_anim:
+			var want := "Run" if running else "Walk"
+			if player_anim.current_animation != want and player_anim.has_animation(want):
+				player_anim.play(want)
 		_animate_humanoid(limbs, walk_phase, 1.15 if running else 0.85)
 		if player_body:
 			player_body.position.y = absf(sin(walk_phase)) * (0.09 if running else 0.055)
 			player_body.rotation.z = sin(walk_phase) * 0.07
 			player_body.rotation.x = (0.16 if running else 0.07) + sin(walk_phase * 2.0) * 0.02
 	else:
+		if player_anim and player_anim.current_animation != "Idle" and player_anim.has_animation("Idle"):
+			player_anim.play("Idle")
 		_animate_humanoid(limbs, walk_phase, 0.0)
 		if player_body:
 			player_body.position.y = lerpf(player_body.position.y, 0.0, delta * 8.0)
@@ -969,8 +1084,8 @@ func _walk(delta: float) -> void:
 		vel_y -= 16.0 * delta
 	player.velocity = Vector3(move.x * speed, vel_y, move.z * speed)
 	player.move_and_slide()
-	player.position.x = clampf(player.position.x, -95.0, 95.0)
-	player.position.z = clampf(player.position.z, -95.0, 95.0)
+	player.position.x = clampf(player.position.x, -330.0, 330.0)
+	player.position.z = clampf(player.position.z, -330.0, 330.0)
 
 func _drive(delta: float) -> void:
 	var throttle := 0.0
@@ -995,8 +1110,8 @@ func _drive(delta: float) -> void:
 		car.rotation.y += car_steer * clampf(car_speed / 9.0, -1.6, 1.6) * delta
 	var fwd := car.global_transform.basis.z  # car nose is +Z in this build
 	var next := car.global_position + fwd * car_speed * delta
-	next.x = clampf(next.x, -95.0, 95.0)
-	next.z = clampf(next.z, -95.0, 95.0)
+	next.x = clampf(next.x, -330.0, 330.0)
+	next.z = clampf(next.z, -330.0, 330.0)
 	# simple building blocking for the car
 	var blocked := false
 	for aabb in colliders:
@@ -1007,6 +1122,13 @@ func _drive(delta: float) -> void:
 		car_speed *= 0.25
 	else:
 		car.global_position = next
+	for t in traffic:
+		if absf(car_speed) > 6.0 and car.global_position.distance_to((t["root"] as Node3D).global_position) < 3.2:
+			if wanted < 3:
+				wanted += 1
+				_show_dialogue("टक्कर! पुलिस पीछे पड़ गई — Wanted ★%d" % wanted)
+				_spawn_police()
+			car_speed *= 0.3
 	for wheel in car_wheels:
 		(wheel as MeshInstance3D).rotate_object_local(Vector3.UP, car_speed * delta / 0.36)
 	player.global_position = car.global_position
@@ -1037,12 +1159,14 @@ func _update_camera(delta: float) -> void:
 
 func _update_hud() -> void:
 	var mode := "गाड़ी चला रहे हो - %d km/h" % int(absf(car_speed) * 3.6) if driving else "पैदल"
-	hud_label.text = "निर्मली - From Zero to Empire\n₹%d   समय %s   %s\nWASD चलो - Shift दौड़ो - Space कूदो - E गाड़ी - T समय बदलो" % [money, _clock_text(), mode]
+	hud_label.text = "निर्मली - From Zero to Empire\n₹%d  बैंक ₹%d  समय %s  %s  %s\nWASD चलो - E गाड़ी - F बात - M नक्शा - R मौसम - F5 Save" % [money, bank, _clock_text(), mode, "★".repeat(wanted)]
 	var mtexts := {1: "Mission: किराये का कमरा ढूँढो (पीला निशान)", 2: "Mission: चाय दुकान वाले से मिलो",
 		3: "Mission: सामान उठाओ", 4: "Mission: सामान स्टेशन पहुँचाओ",
-		5: "Mission: ₹700 जमा करके दुकान खरीदो (पास ₹%d)" % money, 6: "दुकान तुम्हारी! Chapter 2 पूरा"}
+		5: "Mission: ₹700 जमा करके दुकान खरीदो (पास ₹%d)" % money, 6: "Chapter 3: रेस्टोरेंट खरीदो ₹2000", 7: "होटल खरीदो ₹5000", 8: "Chapter 4: बाइक शोरूम ₹8000", 9: "कार शोरूम ₹15000", 10: "गैंग से मुकाबला करो (केवट टोला)", 11: "EMPIRE पूरा! निर्मली तुम्हारी!"}
 	mission_label.text = mtexts.get(mission, "")
-	if not driving and mission < 6 and player.global_position.distance_to(marker_pos) < 4.0:
+	if map_open:
+		map_label.text = "📱 निर्मली नक्शा\nतुम: (%d, %d)\nउत्तर: हरदी · बीना · एकमा\nपश्चिम: मधेपुर-मझारी रोड\nपूर्व: नदी · बरुआरी\nदक्षिण: स्टेशन · हनुमान मंदिर\nपैसा ₹%d बैंक ₹%d" % [int(player.global_position.x), int(player.global_position.z), money, bank]
+	if not driving and mission < 11 and player.global_position.distance_to(marker_pos) < 4.0:
 		prompt_label.text = "F दबाओ — बात करो"
 	elif driving:
 		prompt_label.text = "E दबाओ — गाड़ी से उतरो"
@@ -1069,3 +1193,220 @@ func _process(_delta: float) -> void:
 	if screenshot_mode and frames > 600:
 		print("SCREENSHOT_TIMEOUT")
 		get_tree().quit()
+
+# ---------- v5: villages, businesses, animals, weather, police/gang, save ----------
+func _find_anim(root: Node) -> AnimationPlayer:
+	if root is AnimationPlayer:
+		return root
+	for c in root.get_children():
+		var r := _find_anim(c)
+		if r:
+			return r
+	return null
+
+func _build_villages(w: Node) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2026
+	var villages := [
+		["हरदी", -150, -190], ["बीना", 60, -210], ["एकमा", 190, -150], ["बरुआरी", 220, -40],
+		["बैरो", 210, 90], ["लौकहा", 120, 190], ["सुखपुर सोल्हानी", -40, 220], ["बसपीठी", -180, 150],
+		["करीहो", -230, 30], ["गोठ बरुआरी", -210, -110], ["चैन सिंह पट्टी", -90, -230],
+		["मल्हनी", 150, 150], ["लौरह", -160, 210], ["महुआ", 90, -140], ["सखुआ", -260, -190],
+		["तेलवा", 260, 190]]
+	var cols := [Color(0.94,0.85,0.7), Color(0.85,0.65,0.5), Color(0.75,0.82,0.9), Color(0.92,0.75,0.75)]
+	for vi in villages.size():
+		var v: Array = villages[vi]
+		var cx := float(v[1]); var cz := float(v[2])
+		_road_seg(w, Vector2(0, 0), Vector2(cx, cz), 5.0)
+		_sign(w, Vector3(cx, 5.6, cz), str(v[0]), Color(1, 0.9, 0.5), 170)
+		_box(w, Vector3(cx - 4, 1.8, cz), Vector3(0.3, 3.6, 0.3), Color(0.4,0.3,0.2))
+		_box(w, Vector3(cx + 4, 1.8, cz), Vector3(0.3, 3.6, 0.3), Color(0.4,0.3,0.2))
+		for i in 12:
+			var hx := cx + rng.randf_range(-26, 26)
+			var hz := cz + rng.randf_range(-26, 26)
+			if absf(hx - cx) < 6 and absf(hz - cz) < 6:
+				continue
+			_build_house(w, Vector3(hx, 0, hz), cols[(vi + i) % cols.size()], rng)
+		for i in 8:
+			_build_tree(w, Vector3(cx + rng.randf_range(-34, 34), 0, cz + rng.randf_range(-34, 34)), rng.randf_range(0.9, 1.6))
+		_cyl(w, Vector3(cx + 18, 0.07, cz + 14), 7.0, 0.14, Color(0.14,0.42,0.62), 26)
+		# 2 NPC har gaon mein
+		for i in 2:
+			var root := _load_model(self, "animated-indian-man" if i == 0 else "woman-in-traditional-sari",
+				Vector3(cx + rng.randf_range(-8, 8), 0, cz + rng.randf_range(-8, 8)), 1.7)
+			if root:
+				var ap := _find_anim(root)
+				if ap and ap.has_animation("Walk"):
+					ap.play("Walk")
+				npcs.append({"parts": {"root": root}, "root": root, "dir": 1.0,
+					"speed": 1.2, "phase": rng.randf_range(0, 6), "home_z": cz})
+
+func _build_businesses(w: Node) -> void:
+	_build_public(w, Vector3(-16, 0, -58), "वंश रेस्टोरेंट (खरीदो ₹2000)", Color(0.9, 0.6, 0.4))
+	_build_public(w, Vector3(16, 0, -58), "श्री राम होटल (खरीदो ₹5000)", Color(0.6, 0.75, 0.95))
+	_build_public(w, Vector3(-16, 0, 58), "बाइक शोरूम (₹8000)", Color(0.55, 0.85, 0.6))
+	_build_public(w, Vector3(16, 0, 58), "कार शोरूम (₹15000)", Color(0.85, 0.55, 0.75))
+	_load_model(self, "naked-street-motorcycle", Vector3(-16, 0, 50), 1.22, 0.3)
+	_load_model(self, "realistic-modern-car", Vector3(16, 0, 50), 1.42, PI)
+
+func _make_animal(kind: String, pos: Vector3) -> Node3D:
+	var a := Node3D.new()
+	a.position = pos
+	add_child(a)
+	var body_c := Color(0.92,0.9,0.85) if kind == "cow" else (Color(0.55,0.4,0.28) if kind == "dog" else Color(0.85,0.82,0.78))
+	var s := 1.0 if kind == "cow" else (0.45 if kind == "dog" else 0.6)
+	_box(a, Vector3(0, 0.95*s, 0), Vector3(0.62*s, 0.66*s, 1.35*s), body_c)
+	_box(a, Vector3(0, 1.18*s, 0.88*s), Vector3(0.42*s, 0.5*s, 0.55*s), body_c)
+	_box(a, Vector3(0, 0.98*s, 1.22*s), Vector3(0.34*s, 0.3*s, 0.3*s), body_c.darkened(0.15))
+	if kind == "cow":
+		_box(a, Vector3(-0.34, 1.42, 0.82), Vector3(0.08, 0.34, 0.08), Color(0.8,0.75,0.65)).rotation_degrees.z = 28
+		_box(a, Vector3(0.34, 1.42, 0.82), Vector3(0.08, 0.34, 0.08), Color(0.8,0.75,0.65)).rotation_degrees.z = -28
+		_sphere(a, Vector3(0, 0.62, -0.35), 0.24, Color(0.94,0.78,0.72), Vector3(1,0.8,1))
+	for lx in [-0.22, 0.22]:
+		for lz in [-0.48, 0.48]:
+			_cyl(a, Vector3(lx*s, 0.34*s, lz*s), 0.07*s, 0.68*s, body_c.darkened(0.1), 8)
+	var tail := _cyl(a, Vector3(0, 1.05*s, -0.78*s), 0.035*s, 0.8*s, body_c.darkened(0.25), 6)
+	tail.rotation_degrees.x = 18
+	_sign(a, Vector3(0, 1.95*s, 0), "गाय" if kind == "cow" else ("कुत्ता" if kind == "dog" else "बकरी"), Color.WHITE, 64)
+	return a
+
+func _build_animals() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var kinds := ["cow", "cow", "dog", "dog", "goat", "goat", "cow", "dog", "goat", "cow"]
+	for i in kinds.size():
+		var pos := Vector3(rng.randf_range(-60, 60), 0, rng.randf_range(-70, 70))
+		if absf(pos.x) < 8:
+			pos.x += 16
+		var root := _make_animal(kinds[i], pos)
+		animals.append({"root": root, "dir": rng.randf_range(0, TAU), "speed": rng.randf_range(0.5, 1.1), "phase": rng.randf_range(0, 6), "home": pos})
+
+func _update_animals(delta: float) -> void:
+	for a in animals:
+		var root: Node3D = a["root"]
+		a["phase"] = float(a["phase"]) + delta * 5.0
+		if randf() < delta * 0.08:
+			a["dir"] = randf_range(0, TAU)
+		var d := Vector3(sin(float(a["dir"])), 0, cos(float(a["dir"])))
+		root.position += d * float(a["speed"]) * delta
+		if root.position.distance_to(a["home"]) > 42:
+			a["dir"] = atan2((a["home"] as Vector3).x - root.position.x, (a["home"] as Vector3).z - root.position.z)
+		root.rotation.y = float(a["dir"])
+		root.position.y = absf(sin(float(a["phase"]))) * 0.03
+
+func _build_weather() -> void:
+	rain = GPUParticles3D.new()
+	rain.amount = 900
+	rain.lifetime = 0.85
+	rain.emitting = false
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0.12, -1, 0)
+	pm.spread = 4.0
+	pm.initial_velocity_min = 17.0
+	pm.initial_velocity_max = 21.0
+	pm.gravity = Vector3.ZERO
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(26, 1, 26)
+	rain.process_material = pm
+	var drop := BoxMesh.new()
+	drop.size = Vector3(0.02, 0.55, 0.02)
+	drop.material = _mat(Color(0.75, 0.86, 1, 0.65), 0.1)
+	(drop.material as StandardMaterial3D).transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rain.draw_pass_1 = drop
+	add_child(rain)
+
+func _apply_weather() -> void:
+	rain.emitting = weather == 1
+	env.fog_density = 0.0035 if weather == 0 else (0.008 if weather == 1 else 0.028)
+	_show_dialogue(["मौसम: साफ़ आसमान", "मौसम: बारिश हो रही है!", "मौसम: घना कोहरा"][weather])
+
+func _spawn_police() -> void:
+	if police and is_instance_valid(police):
+		return
+	police = _load_model(self, "realistic-modern-car", player.global_position + Vector3(18, 0, 18), 1.42, 0)
+	if police:
+		_sign(police, Vector3(0, 2.4, 0), "🚓 पुलिस", Color(0.4, 0.6, 1), 110)
+		_load_model(police, "indian-police-officer", Vector3(0, 0.5, 0), 1.2)
+
+func _spawn_gang() -> void:
+	gang_hp = 3
+	for i in 3:
+		var g := _load_model(self, "animated-indian-man", Vector3(26 + i * 3.0, 0, 8 + i * 2.0), 1.76)
+		if g:
+			var ap := _find_anim(g)
+			if ap and ap.has_animation("Run"):
+				ap.play("Run")
+			_sign(g, Vector3(0, 2.3, 0), "गैंग", Color(1, 0.35, 0.3), 100)
+			gang.append(g)
+	_show_dialogue("गैंग वाले केवट टोला आ गए! पास जाकर F दबाकर मुकाबला करो।")
+
+func _update_police_gang(delta: float) -> void:
+	if police and is_instance_valid(police) and wanted > 0:
+		var target := car.global_position if driving else player.global_position
+		var to := target - police.global_position
+		to.y = 0
+		if to.length() > 3.4:
+			police.global_position += to.normalized() * minf(13.0 + wanted * 2.0, to.length()) * delta
+			police.rotation.y = atan2(to.x, to.z)
+		else:
+			var fine := mini(money, 500 * wanted)
+			money -= fine
+			_show_dialogue("पुलिस ने पकड़ लिया! जुर्माना ₹%d. Wanted ख़त्म।" % fine)
+			wanted = 0
+			police.queue_free()
+			police = null
+	for g in gang:
+		if is_instance_valid(g):
+			var to2 := player.global_position - (g as Node3D).global_position
+			to2.y = 0
+			if to2.length() > 2.2:
+				(g as Node3D).global_position += to2.normalized() * 3.4 * delta
+				(g as Node3D).rotation.y = atan2(to2.x, to2.z)
+
+func _update_income(delta: float) -> void:
+	income_timer += delta
+	if income_timer < 30.0:
+		return
+	income_timer = 0.0
+	var inc := 0
+	if owned.get("shop"): inc += 60
+	if owned.get("restaurant"): inc += 140
+	if owned.get("hotel"): inc += 320
+	if owned.get("bike_showroom"): inc += 520
+	if owned.get("car_showroom"): inc += 950
+	if inc > 0:
+		money += inc
+		_show_dialogue("तुम्हारे बिज़नेस से आमदनी आई: ₹%d" % inc)
+
+func _save_game() -> void:
+	var data := {"money": money, "bank": bank, "mission": mission, "owned": owned,
+		"pos": [player.global_position.x, player.global_position.z], "time": time_of_day}
+	var f := FileAccess.open("user://nirmali-save.json", FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(data))
+
+func _load_game(silent: bool) -> void:
+	if not FileAccess.file_exists("user://nirmali-save.json"):
+		if not silent:
+			_show_dialogue("कोई save नहीं मिला। F5 से save करो।")
+		return
+	var data = JSON.parse_string(FileAccess.get_file_as_string("user://nirmali-save.json"))
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	money = int(data.get("money", money))
+	bank = int(data.get("bank", 0))
+	mission = int(data.get("mission", 1))
+	owned = data.get("owned", owned)
+	shop_owned = bool(owned.get("shop", false))
+	time_of_day = float(data.get("time", time_of_day))
+	var pos: Array = data.get("pos", [0, 34])
+	player.global_position = Vector3(float(pos[0]), 0.4, float(pos[1]))
+	marker_pos = {1: Vector3(13,0,44), 2: Vector3(7.5,0,-40), 3: Vector3(7.5,0,-34), 4: Vector3(-2,0,44),
+		5: Vector3(7.5,0,-23), 6: Vector3(-16,0,-50), 7: Vector3(16,0,-58), 8: Vector3(-16,0,58),
+		9: Vector3(16,0,58), 10: Vector3(26,0,2)}.get(mission, Vector3(0,0,0))
+	if mission < 11:
+		_build_mission_marker()
+	if mission == 10:
+		_spawn_gang()
+	if not silent:
+		_show_dialogue("Save load ho gaya. Mission %d, ₹%d" % [mission, money])

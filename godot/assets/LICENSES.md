@@ -28,3 +28,9 @@ Apple Maps imagery itself is NOT copied or included.
 
 ## Fonts (fonts/*.ttf)
 Noto Sans / Noto Sans Devanagari — SIL Open Font License 1.1 (Google Fonts).
+
+## Animated character (assets/models/animated-indian-man.glb)
+Rigged and animated by us in Blender from the CC0 Mint.gg Indian man model
+above (automatic weights, Idle/Walk/Run keyframe actions). Same CC0 terms.
+Quaternius RPG pack (CC0) was downloaded and checked but not used: fantasy
+costumes did not fit Nirmali.
